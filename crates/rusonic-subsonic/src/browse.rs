@@ -43,4 +43,4 @@ pub(crate) use handlers_items::{
     get_song, internal, search, search3,
 };
 pub(crate) use ids::{folder_filter, folder_scope, param, params};
-pub(crate) use nodes::{album_node, song_node, single_artist};
+pub(crate) use nodes::{album_node, single_artist, song_node};

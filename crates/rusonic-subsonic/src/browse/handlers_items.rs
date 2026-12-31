@@ -137,9 +137,7 @@ pub async fn get_song(
     };
     match state.db.song_by_path(id).await {
         Err(e) => internal(e),
-        Ok(Some(mf)) if allowed(&mf.root, scope.as_deref()) => {
-            ok("song", song_node(&mf, &stars))
-        }
+        Ok(Some(mf)) if allowed(&mf.root, scope.as_deref()) => ok("song", song_node(&mf, &stars)),
         Ok(_) => api_error(70, "No such song", None),
     }
 }
@@ -223,7 +221,7 @@ async fn search_response(
         .attr("totalHits", songs.len() as u64)
         .list("artist", artists)
         .list("album", albums)
-        .list("song", songs.iter().map(|s| song_node(s, &stars)));
+        .list("song", songs.iter().map(|s| song_node(s, stars)));
     ok(tag, result)
 }
 

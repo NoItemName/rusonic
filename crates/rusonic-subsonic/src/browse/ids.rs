@@ -6,7 +6,7 @@ use std::path::Path;
 use rusonic_core::{CoreError, User};
 
 use crate::access::{scope_for, visible_roots};
-use crate::{SubsonicState};
+use crate::SubsonicState;
 
 /// Carpeta de música pedida con `musicFolderId`.
 #[derive(Debug, Clone, PartialEq, Eq)]
