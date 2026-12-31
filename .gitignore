@@ -47,6 +47,8 @@ id_ed25519*
 /AGENTS.md
 /.claude/
 CLAUDE.local.md
+# Área privada de planes, triage y probes (no va al repo).
+/.test/
 
 # --- Editors and OS -----------------------------------------------------
 .idea/
