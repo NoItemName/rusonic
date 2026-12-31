@@ -22,7 +22,7 @@ rusonic-scanner = { path = "crates/rusonic-scanner" }
 rusonic-transcode = { path = "crates/rusonic-transcode" }
 rusonic-subsonic = { path = "crates/rusonic-subsonic" }
 rusonic-web = { path = "crates/rusonic-web" }
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
 sqlx = { version = "0.8", default-features = false, features = [

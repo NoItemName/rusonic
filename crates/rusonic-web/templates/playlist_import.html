@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Importar playlist</h1>
+{% if let Some(err) = error %}
+<p class="error">{{ err }}</p>
+{% endif %}
+{% if let Some(done) = done %}
+<p>Importada «{{ done.name }}» con {{ done.found }} de {{ done.total }} pistas.</p>
+{% if !done.missing.is_empty() %}
+<p class="muted">Omitidas (no encontradas en la biblioteca):</p>
+<ul>
+  {% for path in done.missing %}
+  <li><code>{{ path }}</code></li>
+  {% endfor %}
+</ul>
+{% endif %}
+<p><a href="/playlists">Volver a playlists</a></p>
+{% else %}
+<p class="muted">Subí un archivo .m3u o .m3u8. Las pistas se resuelven contra tu
+biblioteca; las que no existan se omiten. Máximo 1&nbsp;MB.</p>
+<form class="inline-form" action="/playlists/import" method="post"
+      enctype="multipart/form-data">
+  <input type="file" name="file" accept=".m3u,.m3u8" required>
+  <button type="submit">Importar</button>
+</form>
+{% endif %}
+{% endblock %}

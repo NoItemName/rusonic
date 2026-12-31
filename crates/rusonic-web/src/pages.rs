@@ -88,6 +88,24 @@ pub(crate) struct PlaylistOptions {
     pub playlists: Vec<PlaylistRow>,
 }
 
+/// Página de import de playlists .m3u/.m3u8 (formulario + resultado).
+#[derive(askama::Template)]
+#[template(path = "playlist_import.html")]
+pub(crate) struct PlaylistImportPage {
+    pub page: Page,
+    pub error: Option<String>,
+    pub done: Option<ImportDone>,
+}
+
+/// Resumen de un import exitoso.
+#[derive(Debug)]
+pub(crate) struct ImportDone {
+    pub name: String,
+    pub found: usize,
+    pub total: usize,
+    pub missing: Vec<String>,
+}
+
 /// Página de settings: usuario + estado del escaneo.
 #[derive(askama::Template)]
 #[template(path = "settings.html")]

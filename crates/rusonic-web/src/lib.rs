@@ -10,9 +10,11 @@ mod auth;
 mod cover;
 mod folders;
 mod handlers;
+mod m3u;
 mod pages;
 mod playlist_edit;
 mod playlist_handlers;
+mod playlist_import;
 mod session;
 mod stream;
 mod track_handlers;
@@ -143,6 +145,10 @@ pub fn router(state: WebState) -> Router {
         .route(
             "/playlists",
             get(playlist_handlers::playlists).post(playlist_handlers::playlist_create),
+        )
+        .route(
+            "/playlists/import",
+            get(playlist_import::import_form).post(playlist_import::import),
         )
         .route("/playlists/options", get(playlist_edit::options))
         .route("/playlists/tracks", post(playlist_edit::create_with_tracks))
