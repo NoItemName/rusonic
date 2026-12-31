@@ -84,6 +84,39 @@ async fn cover_art_serves_png_and_reads_bytes() {
 }
 
 #[tokio::test]
+async fn cover_art_serves_webp_and_gif() {
+    // Firmas reconocibles por `Cover::from_bytes` (el mime sale del
+    // contenido, no de la extensión).
+    let webp = [b"RIFF".as_slice(), &0u32.to_le_bytes(), b"WEBP".as_slice()].concat();
+    let gif = b"GIF89a\x00\x00\x00".to_vec();
+    for (name, bytes, mime) in [
+        ("cover.webp", webp, "image/webp"),
+        ("cover.gif", gif, "image/gif"),
+    ] {
+        let st = browse_state(&format!("cover-{name}")).await;
+        let dir = music_dir(&format!("cover-{name}"));
+        let file = dir.join("pista.mp3");
+        let img = dir.join(name);
+        std::fs::write(&file, b"audio").unwrap();
+        std::fs::write(&img, &bytes).unwrap();
+        st.db.upsert_media_file(&media_at(&file)).await.unwrap();
+
+        let res = get_st(
+            &format!("/rest/getCoverArt?{AUTH}&id={}", file.display()),
+            st,
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::OK, "{name}");
+        assert_eq!(res.headers()["content-type"], mime, "{name}");
+        let served = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(&served[..], &bytes[..], "{name}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test]
 async fn cover_art_falls_back_to_the_embedded_picture() {
     let st = browse_state("cover-embedded").await;
     let dir = music_dir("cover-embedded");

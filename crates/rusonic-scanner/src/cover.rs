@@ -31,8 +31,9 @@ const WORKERS: usize = 2;
 /// Nombres de portada conocidos (sin extensión), en orden de preferencia.
 const COVER_STEMS: [&str; 4] = ["cover", "folder", "front", "album"];
 
-/// Extensiones de imagen, en orden de preferencia.
-const IMAGE_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
+/// Extensiones de imagen, en orden de preferencia: jpg/jpeg primero, luego
+/// png, webp y gif al final. GIF animado: la miniatura usa el frame inicial.
+const IMAGE_EXTENSIONS: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
 
 /// Las portadas de la librería, con su caché de miniaturas.
 #[derive(Debug)]
@@ -217,6 +218,11 @@ mod tests {
     use crate::thumbnail::tests::png;
 
     const JPEG: &[u8] = b"\xff\xd8\xff";
+    /// Firma mínima reconocible de WebP (12 bytes exactos que mira
+    /// `Source::image`) seguida de relleno.
+    const WEBP: &[u8] = b"RIFF\x00\x00\x00\x00WEBPpad";
+    /// Firma mínima reconocible de GIF (el resto es relleno).
+    const GIF: &[u8] = b"GIF89a\x00\x00\x00pad";
 
     fn tmpdir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("rusonic-cover-{name}-{}", std::process::id()));
@@ -235,6 +241,47 @@ mod tests {
         image::load_from_memory(&cover.unwrap().bytes)
             .unwrap()
             .width()
+    }
+
+    #[test]
+    fn rank_puts_webp_and_gif_last() {
+        // Preferencia por extensión dentro de un mismo nombre conocido.
+        assert_eq!(rank(Path::new("cover.jpg")), Some((0, 0)));
+        assert_eq!(rank(Path::new("cover.png")), Some((0, 2)));
+        assert_eq!(rank(Path::new("cover.webp")), Some((0, 3)));
+        assert_eq!(rank(Path::new("cover.gif")), Some((0, 4)));
+        // Sin extensión conocida: None (no pasa el filtro).
+        assert_eq!(rank(Path::new("cover.svg")), None);
+        assert_eq!(rank(Path::new("cover.bmp")), None);
+        // Nombres desconocidos pierden con cualquier extensión de imagen.
+        assert_eq!(rank(Path::new("otra.webp")), Some((COVER_STEMS.len(), 0)));
+    }
+
+    #[tokio::test]
+    async fn in_folder_finds_webp_and_gif() {
+        let dir = tmpdir("webp-gif");
+        // webp: se sirve entero, con su mime.
+        std::fs::write(dir.join("cover.webp"), WEBP).unwrap();
+        let track = dir.join("t.mp3");
+        let cover = Source::of(&track).unwrap().read();
+        assert_eq!(cover.map(|c| c.mime), Some("image/webp"));
+
+        // webp + gif: gana el webp (extensión antes que gif).
+        std::fs::write(dir.join("cover.gif"), GIF).unwrap();
+        let cover = Source::of(&track).unwrap().read();
+        assert_eq!(cover.map(|c| c.mime), Some("image/webp"));
+
+        // Con un png aparece: el webp deja de ganarle.
+        std::fs::write(dir.join("cover.png"), b"\x89PNG\r\n\x1a\npad").unwrap();
+        let cover = Source::of(&track).unwrap().read();
+        assert_eq!(cover.map(|c| c.mime), Some("image/png"));
+
+        // Solo gif: se sirve.
+        std::fs::remove_file(dir.join("cover.webp")).unwrap();
+        std::fs::remove_file(dir.join("cover.png")).unwrap();
+        let cover = Source::of(&track).unwrap().read();
+        assert_eq!(cover.map(|c| c.mime), Some("image/gif"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
