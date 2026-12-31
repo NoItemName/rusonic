@@ -164,6 +164,16 @@ impl Db {
     /// "Desconocido". El nombre es el tag de álbum o, si falta, el título. Un
     /// tag vacío vale lo mismo que uno ausente. Es la regla de las columnas
     /// `album_owner` y `album_name` (migración 0008).
+    ///
+    /// Decisión de diseño (2026-12-31, sonda P3): dos carpetas con los mismos
+    /// tags artist+album se FUSIONAN en un solo álbum (sumando `songCount`)
+    /// aunque estén en subdirectorios distintos. Es intencional, no un bug:
+    /// coincide con el comportamiento por defecto de Navidrome, y la demanda
+    /// mayoritaria de la comunidad (navidrome #2458, airsonic #327) apunta a
+    /// que la separación por carpeta sea una opción configurable, no el
+    /// default. Separar ediciones exigiría tocar la identidad, el formato
+    /// público de ids (`album:<artista>/<nombre>`), `star_albums` y las
+    /// compilaciones; si algún día se hace, que sea detrás de una opción.
     pub fn album_key(song: &MediaFile) -> (&str, &str) {
         fn tag(value: &Option<String>) -> Option<&str> {
             value.as_deref().filter(|v| !v.is_empty())
