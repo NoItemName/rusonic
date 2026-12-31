@@ -207,8 +207,10 @@ impl Db {
             "newest" => "created DESC, name, owner",
             "alphabeticalByArtist" => "owner, name",
             "random" => "RANDOM()",
-            // "alphabeticalByName" y los que faltan: los frecuentes no tienen
-            // historial de reproducciones aún.
+            // "highest" y "frequent" ordenan por las reproducciones agregadas
+            // del álbum (migración 0005). Empate por nombre, como el resto.
+            "highest" | "frequent" => "SUM(play_count) DESC, name, owner",
+            // "alphabeticalByName" y los que faltan.
             _ => "name, owner",
         };
         // Las condiciones van sobre el grupo y no sobre las pistas: así el

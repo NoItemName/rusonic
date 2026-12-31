@@ -148,6 +148,44 @@ async fn album_list_sorts_and_limits() {
 }
 
 #[tokio::test]
+async fn album_list_highest_and_frequent_sort_by_total_plays() {
+    let database = db().await;
+    database
+        .upsert_media_files(&[
+            track("/a/alpha1.mp3", "t1", Some("A"), Some("Alpha")),
+            track("/a/alpha2.mp3", "t2", Some("A"), Some("Alpha")),
+            track("/a/beta1.mp3", "t1", Some("B"), Some("Beta")),
+            track("/a/gamma1.mp3", "t1", Some("C"), Some("Gamma")),
+        ])
+        .await
+        .unwrap();
+    // Scrobbles espaciados fuera de la ventana de deduplicación (30 s).
+    // Beta termina con 5, Alpha con 2 (una por pista) y Gamma con 0.
+    let base = 1_700_000_000_000;
+    for i in 0..5 {
+        database
+            .increment_play_count("/a/beta1.mp3", Some(base + i * 60_000))
+            .await
+            .unwrap();
+    }
+    database
+        .increment_play_count("/a/alpha1.mp3", Some(base))
+        .await
+        .unwrap();
+    database
+        .increment_play_count("/a/alpha2.mp3", Some(base + 60_000))
+        .await
+        .unwrap();
+
+    // highest y frequent comparten orden: por SUM(play_count) del álbum.
+    for sort in ["highest", "frequent"] {
+        let list = database.album_list(sort, 10, None).await.unwrap();
+        let names: Vec<_> = list.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["Beta", "Alpha", "Gamma"], "sort {sort}: {names:?}");
+    }
+}
+
+#[tokio::test]
 async fn album_list_aggregates_metadata_and_groups_by_artist() {
     let database = db().await;
     let mut t1 = track("/a/1.mp3", "t1", Some("Queen"), Some("Greatest Hits"));

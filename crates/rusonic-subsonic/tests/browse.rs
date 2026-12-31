@@ -323,11 +323,36 @@ async fn get_album_list2_sorts_and_offsets() {
 async fn get_album_list2_default_and_unknown_sort() {
     let st = browse_state("list2-default").await;
     // type inválido cae al default sin error.
-    let uri = format!("/rest/getAlbumList2?{AUTH}&type=frequent");
+    let uri = format!("/rest/getAlbumList2?{AUTH}&type=nope");
     let body = body_of(get_st(&uri, st.clone()).await).await;
     assert!(body.contains(r#"<albumList2"#), "got: {body}");
     // size por defecto (10) sin parámetro size.
     let uri = format!("/rest/getAlbumList2?{AUTH}&type=random");
     let body = body_of(get_st(&uri, st.clone()).await).await;
     assert!(body.contains(r#"<albumList2"#), "got: {body}");
+}
+
+#[tokio::test]
+async fn get_album_list2_highest_sorts_by_total_plays() {
+    let st = browse_state("list2-highest").await;
+    // Scrobbles espaciados fuera de la ventana de deduplicación (30 s):
+    // Jazz acumula 3 y Hits ninguna, así que highest lo lidera.
+    for i in 0..3 {
+        st.db
+            .increment_play_count(
+                "/m/Queen/Jazz/01 t.mp3",
+                Some(1_700_000_000_000 + i * 60_000),
+            )
+            .await
+            .unwrap();
+    }
+    let uri = format!("/rest/getAlbumList2?{AUTH}&type=highest");
+    let body = body_of(get_st(&uri, st).await).await;
+    let jazz = body
+        .find(r#"<album id="album:Queen/Jazz""#)
+        .expect("Jazz en body");
+    let hits = body
+        .find(r#"<album id="album:ABBA/Hits""#)
+        .expect("Hits en body");
+    assert!(jazz < hits, "got: {body}");
 }
