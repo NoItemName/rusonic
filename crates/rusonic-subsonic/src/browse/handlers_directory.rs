@@ -16,7 +16,7 @@ use crate::SubsonicState;
 
 use super::ids::{dir_id, dir_name, dir_prefix, folder_id, param, params, parent_rel, resolve_dir};
 use super::internal;
-use super::nodes::song_node;
+use super::nodes::{song_node, song_plays};
 
 /// Pistas que hay bajo el directorio `id`, a cualquier profundidad. None si no
 /// es un id de directorio.
@@ -102,7 +102,11 @@ pub async fn get_music_directory(
             .attr("isDir", true)
             .attr("musicFolderId", &folder)
     });
-    let songs = listing.songs.iter().map(|s| song_node(s, &stars));
+    let plays = match song_plays(&state.db, &listing.songs).await {
+        Ok(p) => p,
+        Err(e) => return internal(e),
+    };
+    let songs = listing.songs.iter().map(|s| song_node(s, &stars, &plays));
     let children: Vec<Node> = subdirs.chain(songs).collect();
     let parent = (!rel.is_empty()).then(|| dir_id(&folder, parent_rel(&rel)));
     let directory = Node::new()

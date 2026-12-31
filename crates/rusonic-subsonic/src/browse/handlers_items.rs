@@ -18,7 +18,7 @@ use super::ids::{
     dir_name, dir_prefix, folder_filter, folder_id, folder_name, folder_scope, param, params,
     resolve_dir, tag_value,
 };
-use super::nodes::{album_header, album_node, known_year, single_artist, song_node};
+use super::nodes::{album_header, album_node, known_year, single_artist, song_node, song_plays};
 
 /// Error de DB -> 0 genérico (el reference mapea excepciones a GENERIC).
 pub(crate) fn internal(e: CoreError) -> Response {
@@ -107,6 +107,10 @@ pub async fn get_album(
         Err(e) => internal(e),
         Ok(songs) if songs.is_empty() => api_error(70, "No such album", None),
         Ok(songs) => {
+            let plays = match song_plays(&state.db, &songs).await {
+                Ok(p) => p,
+                Err(e) => return internal(e),
+            };
             // La misma pista y el mismo año que en las listas (`AlbumInfo`).
             let cover = songs.iter().map(|s| s.path.as_str()).min();
             let year = songs.iter().filter_map(|s| s.year).max();
@@ -114,7 +118,7 @@ pub async fn get_album(
                 .attr("songCount", songs.len() as u64)
                 .attr_opt("year", known_year(year))
                 .attr_opt("starred", stars.album((&artist, &name)))
-                .list("song", songs.iter().map(|s| song_node(s, &stars)));
+                .list("song", songs.iter().map(|s| song_node(s, &stars, &plays)));
             ok("album", album)
         }
     }
@@ -137,7 +141,13 @@ pub async fn get_song(
     };
     match state.db.song_by_path(id).await {
         Err(e) => internal(e),
-        Ok(Some(mf)) if allowed(&mf.root, scope.as_deref()) => ok("song", song_node(&mf, &stars)),
+        Ok(Some(mf)) if allowed(&mf.root, scope.as_deref()) => {
+            let plays = match song_plays(&state.db, std::slice::from_ref(&mf)).await {
+                Ok(p) => p,
+                Err(e) => return internal(e),
+            };
+            ok("song", song_node(&mf, &stars, &plays))
+        }
         Ok(_) => api_error(70, "No such song", None),
     }
 }
@@ -192,6 +202,10 @@ async fn search_response(
         Ok(s) => s,
         Err(e) => return internal(e),
     };
+    let plays = match song_plays(&state.db, &songs).await {
+        Ok(p) => p,
+        Err(e) => return internal(e),
+    };
     // Artistas y álbumes únicos derivados de las pistas.
     let mut artists: Vec<&str> = Vec::new();
     // Identidad del álbum y la pista que le da la portada.
@@ -221,7 +235,7 @@ async fn search_response(
         .attr("totalHits", songs.len() as u64)
         .list("artist", artists)
         .list("album", albums)
-        .list("song", songs.iter().map(|s| song_node(s, stars)));
+        .list("song", songs.iter().map(|s| song_node(s, stars, &plays)));
     ok(tag, result)
 }
 
@@ -251,7 +265,11 @@ pub async fn get_random_songs(
     match songs {
         Err(e) => internal(e),
         Ok(songs) => {
-            let songs = songs.iter().map(|s| song_node(s, &stars));
+            let plays = match song_plays(&state.db, &songs).await {
+                Ok(p) => p,
+                Err(e) => return internal(e),
+            };
+            let songs = songs.iter().map(|s| song_node(s, &stars, &plays));
             ok("randomSongs", Node::new().list("song", songs))
         }
     }

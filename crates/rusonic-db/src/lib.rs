@@ -19,6 +19,7 @@ mod stars;
 mod users;
 
 pub use folders::{folder_id, Folder};
+pub use media::PlayInfo;
 
 use std::path::Path;
 use std::time::Duration;

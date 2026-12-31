@@ -20,7 +20,7 @@ use rusonic_db::{Star, Stars};
 use crate::auth::api_error;
 use crate::browse::{
     album_node, folder_filter, folder_scope, internal, params, single_artist, song_node,
-    songs_in_dir,
+    song_plays, songs_in_dir,
 };
 use crate::document::{ok, ok_empty, Node};
 use crate::{album_id, SubsonicState};
@@ -207,9 +207,16 @@ async fn starred_response(
             .attr("albumCount", *albums)
             .attr_opt("starred", stars.artist(name))
     });
+    let plays = match song_plays(&state.db, &starred.songs).await {
+        Ok(p) => p,
+        Err(e) => return internal(e),
+    };
     let content = Node::new()
         .list("artist", artists)
         .list("album", starred.albums.iter().map(|a| album_node(a, stars)))
-        .list("song", starred.songs.iter().map(|s| song_node(s, stars)));
+        .list(
+            "song",
+            starred.songs.iter().map(|s| song_node(s, stars, &plays)),
+        );
     ok(tag, content)
 }

@@ -14,7 +14,7 @@ use rusonic_db::Stars;
 
 use crate::access::{allowed, scope_for};
 use crate::auth::api_error;
-use crate::browse::{internal, param, params, song_node};
+use crate::browse::{internal, param, params, song_node, song_plays};
 use crate::document::{ok, ok_empty, Node};
 use crate::stars::UserStars;
 use crate::SubsonicState;
@@ -128,10 +128,14 @@ async fn detail(state: &SubsonicState, p: &Playlist, user: &User, stars: &Stars)
         Err(_) => return api_error(0, "A generic error.", None),
         Ok(s) => s,
     };
+    let plays = match song_plays(&state.db, &songs).await {
+        Ok(p) => p,
+        Err(e) => return internal(e),
+    };
     let entries = songs
         .iter()
         .filter(|s| allowed(&s.root, scope.as_deref()))
-        .map(|s| song_node(s, stars));
+        .map(|s| song_node(s, stars, &plays));
     ok("playlist", playlist_node(p).list("entry", entries))
 }
 

@@ -1,7 +1,18 @@
+use std::collections::HashMap;
+
 use rusonic_core::{CoreError, MediaFile};
 use sqlx::Row;
 
 use crate::Db;
+
+/// Datos de reproducción de una pista (scrobbling), en lote: cuántas veces
+/// se reprodujo y cuándo fue la última (epoch ms). Lo lee `song_node` para
+/// los atributos `playCount`/`playDate`; ver [`Db::play_info`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlayInfo {
+    pub play_count: i64,
+    pub play_date: Option<i64>,
+}
 
 /// Ventana de deduplicación de scrobbles (ms): dos pedidos de la misma pista
 /// con timestamps separados menos que esto cuentan como uno. Estilo
@@ -184,6 +195,43 @@ impl Db {
         Ok(row.and_then(|r| r.try_get::<Option<i64>, _>("play_date").unwrap_or(None)))
     }
 
+    /// Datos de reproducción de varias pistas en una sola lectura, para los
+    /// atributos `playCount`/`playDate` de song_node: mapa `path -> PlayInfo`.
+    /// Las rutas que no están en la biblioteca no aparecen en el mapa.
+    pub async fn play_info(&self, paths: &[&str]) -> Result<HashMap<String, PlayInfo>, CoreError> {
+        let mut map = HashMap::new();
+        if paths.is_empty() {
+            return Ok(map);
+        }
+        let mut query = sqlx::QueryBuilder::new(
+            "SELECT path, play_count, play_date FROM media_file WHERE path IN (",
+        );
+        {
+            let mut separated = query.separated(", ");
+            for path in paths {
+                separated.push_bind(*path);
+            }
+            separated.push_unseparated(")");
+        }
+        let rows = query
+            .build()
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| CoreError::Db(format!("play_info: {e}")))?;
+        for row in rows {
+            let error = |e| CoreError::Db(format!("play_info: {e}"));
+            let path = row.try_get::<String, _>("path").map_err(error)?;
+            map.insert(
+                path,
+                PlayInfo {
+                    play_count: row.try_get::<i64, _>("play_count").map_err(error)?,
+                    play_date: row.try_get::<Option<i64>, _>("play_date").map_err(error)?,
+                },
+            );
+        }
+        Ok(map)
+    }
+
     /// Cantidad de archivos en la librería.
     pub async fn media_file_count(&self) -> Result<u64, CoreError> {
         let row = sqlx::query("SELECT COUNT(*) AS n FROM media_file")
@@ -191,5 +239,79 @@ impl Db {
             .await
             .map_err(|e| CoreError::Db(format!("count: {e}")))?;
         Ok(row.try_get::<i64, _>("n").unwrap_or_default().max(0) as u64)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn media(path: &str) -> MediaFile {
+        MediaFile {
+            path: path.into(),
+            title: "T".into(),
+            artist: None,
+            album: None,
+            album_artist: None,
+            track: None,
+            disc: None,
+            year: None,
+            genre: None,
+            duration_ms: Some(1000),
+            size: 10,
+            mtime: 1_700_000_000,
+            format: "mp3".into(),
+            root: String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn play_info_empty_list_returns_empty_map() {
+        let db = Db::open_in_memory().await.unwrap();
+        let info = db.play_info(&[]).await.unwrap();
+        assert!(info.is_empty());
+    }
+
+    #[tokio::test]
+    async fn play_info_missing_paths_are_absent_from_map() {
+        let db = Db::open_in_memory().await.unwrap();
+        db.upsert_media_file(&media("/m/a.mp3")).await.unwrap();
+        let info = db.play_info(&["/m/a.mp3", "/m/x.mp3"]).await.unwrap();
+        assert_eq!(info.len(), 1);
+        let a = info["/m/a.mp3"];
+        assert_eq!(a.play_count, 0);
+        assert_eq!(a.play_date, None);
+    }
+
+    #[tokio::test]
+    async fn play_info_returns_scrobbled_count_and_date() {
+        let db = Db::open_in_memory().await.unwrap();
+        db.upsert_media_file(&media("/m/a.mp3")).await.unwrap();
+        // Scrobbles espaciados fuera de la ventana de deduplicación.
+        db.increment_play_count("/m/a.mp3", Some(1_700_000_000_000))
+            .await
+            .unwrap();
+        db.increment_play_count("/m/a.mp3", Some(1_700_000_060_000))
+            .await
+            .unwrap();
+        let info = db.play_info(&["/m/a.mp3"]).await.unwrap();
+        let a = info["/m/a.mp3"];
+        assert_eq!(a.play_count, 2);
+        assert_eq!(a.play_date, Some(1_700_000_060_000));
+    }
+
+    #[tokio::test]
+    async fn play_info_skips_duplicates_within_window() {
+        let db = Db::open_in_memory().await.unwrap();
+        db.upsert_media_file(&media("/m/a.mp3")).await.unwrap();
+        db.increment_play_count("/m/a.mp3", Some(1_700_000_000_000))
+            .await
+            .unwrap();
+        // Dentro de la ventana de deduplicación: no incrementa.
+        db.increment_play_count("/m/a.mp3", Some(1_700_000_010_000))
+            .await
+            .unwrap();
+        let info = db.play_info(&["/m/a.mp3"]).await.unwrap();
+        assert_eq!(info["/m/a.mp3"].play_count, 1);
     }
 }
