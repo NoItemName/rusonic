@@ -101,11 +101,25 @@ async fn player_and_scripts_stay_outside_the_swapped_main() {
     ] {
         let body = ui.page(uri).await;
         assert!(body.contains("<body hx-boost=\"true\">"), "{uri}");
+        // El CSS de la shell es un asset externo cacheable.
+        assert!(
+            body.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\">"),
+            "{uri}"
+        );
         let (main, after) = split_main(&body);
         assert!(!main.contains("<audio") && !main.contains("<script"));
         assert!(after.contains("<audio id=\"player\""), "{uri}");
         assert!(after.contains("<script>"), "{uri}");
     }
+}
+
+#[tokio::test]
+async fn base_html_has_no_inline_style() {
+    // El `<style>` de la shell se movió a /assets/app.css; los scripts inline
+    // todavía viven en el HTML (se externalizan en fases posteriores).
+    let body = Ui::new().await.page("/artists").await;
+    assert!(!body.contains("<style"), "got: {body}");
+    assert!(body.contains("<script>"), "got: {body}");
 }
 
 #[tokio::test]

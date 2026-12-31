@@ -5,6 +5,7 @@
 
 mod access;
 mod account;
+mod assets;
 mod auth;
 mod cover;
 mod folders;
@@ -173,6 +174,7 @@ pub fn router(state: WebState) -> Router {
                 )
             }),
         )
+        .route("/assets/app.css", get(assets::app_css))
         .merge(admin)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
