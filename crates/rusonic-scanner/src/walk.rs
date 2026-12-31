@@ -55,10 +55,19 @@ pub fn walk_audio(root: &Path) -> Walk {
 }
 
 /// ¿Es un archivo regular con extensión de audio?
+///
+/// Se descartan los paths que no son UTF-8 válido: la librería guarda el
+/// path como texto, y uno con bytes inválidos quedaría como fila fantasma
+/// no-streamable. En Unix un nombre como `bad\xff.mp3` no es elegible; en
+/// Windows los paths son UTF-16 y el chequeo nunca falla.
 fn is_audio(entry: &DirEntry) -> bool {
-    let ext = entry.path().extension().and_then(|e| e.to_str());
+    let path = entry.path();
     entry.file_type().is_file()
-        && ext.is_some_and(|e| AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        && path.to_str().is_some()
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 fn found(entry: &DirEntry) -> Result<FoundFile, walkdir::Error> {
@@ -114,6 +123,21 @@ mod tests {
             .any(|f| f.path.starts_with(dir.join(".hidden"))));
         assert_eq!(files[0].size, 4);
         assert!(files[0].mtime > 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn walk_skips_files_with_invalid_utf8_names() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile_dir("invalid-utf8");
+        tree(&dir);
+        // Nombre con bytes inválidos UTF-8: no elegible, sin abortar el walk.
+        let bad = dir.join(std::ffi::OsStr::from_bytes(b"bad\xff.mp3"));
+        std::fs::write(&bad, b"x").unwrap();
+        let walk = walk_audio(&dir);
+        assert!(!walk.incomplete);
+        assert_eq!(walk.files.len(), 1);
+        assert_eq!(walk.files[0].path, dir.join("Artist/Album/01 track.mp3"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

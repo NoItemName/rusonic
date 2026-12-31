@@ -223,6 +223,26 @@ async fn scan_counts_unreadable_files_as_errors() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn scan_skips_files_with_invalid_utf8_names() {
+    // Un nombre con bytes inválidos UTF-8 (bad\xff.mp3) no es elegible:
+    // no se indexa, no cuenta como error y el escaneo no falla.
+    use std::os::unix::ffi::OsStrExt;
+    let dir = music_dir("invalid-utf8");
+    std::fs::write(dir.join("ok.mp3"), b"x").unwrap();
+    std::fs::write(dir.join(std::ffi::OsStr::from_bytes(b"bad\xff.mp3")), b"x").unwrap();
+
+    let database = db().await;
+    let scanner = Scanner::new(&database, std::slice::from_ref(&dir)).unwrap();
+    let status = scanner.scan().await.unwrap();
+    assert_eq!(status.files, 1, "got: {status:?}");
+    assert_eq!(status.errors, 0);
+    assert_eq!(library(&database, &dir).await, ["ok.mp3"]);
+    assert_eq!(database.media_file_count().await.unwrap(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[tokio::test]
 async fn scan_stores_the_root_of_each_file() {
     // Cada archivo queda con la raíz (canónica) por la que se encontró.
