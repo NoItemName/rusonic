@@ -115,6 +115,8 @@ async fn player_has_labelled_controls_and_a_closed_queue() {
     for html in [
         "id=\"player-prev\" aria-label=\"Pista anterior\"",
         "id=\"player-next\" aria-label=\"Pista siguiente\"",
+        "id=\"player-shuffle\" aria-label=\"Aleatorio desactivado\" title=\"Aleatorio desactivado\" aria-pressed=\"false\"",
+        "id=\"player-repeat\" data-mode=\"off\" aria-label=\"Repetición desactivada\" title=\"Repetición desactivada\"",
         "id=\"queue-toggle\" aria-expanded=\"false\" aria-controls=\"queue\"",
         "id=\"queue\" class=\"queue\" aria-label=\"Cola de reproducción\" hidden",
     ] {
@@ -122,6 +124,11 @@ async fn player_has_labelled_controls_and_a_closed_queue() {
     }
     // Los títulos vienen de los tags de los archivos: nunca como HTML.
     assert!(!player.contains("innerHTML"));
+    // El reproductor cablea shuffle y repeat (definición + listeners).
+    assert!(player.contains("function setShuffle("), "falta setShuffle");
+    assert!(player.contains("function setRepeat("), "falta setRepeat");
+    assert!(player.contains("shuffleBtn.addEventListener('click'"));
+    assert!(player.contains("repeatBtn.addEventListener('click'"));
 }
 
 #[tokio::test]

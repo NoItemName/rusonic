@@ -355,6 +355,11 @@
   .player .controls button { min-width: 2.6rem; min-height: 2.4rem; }
   .player .controls svg { width: 1.2rem; margin-inline: auto; fill: currentColor; }
   .player button:disabled { opacity: 0.4; pointer-events: none; }
+  .player .controls .repeat-one { display: none; }
+  .player .controls button[data-mode="one"] .repeat-one { display: inline; }
+  .player .controls button[aria-pressed="true"],
+  .player .controls button[data-mode="all"],
+  .player .controls button[data-mode="one"] { color: var(--accent); }
 
   /* Cola: panel sobre el reproductor. */
   .queue {
@@ -568,6 +573,12 @@
     <button type="button" id="player-next" aria-label="Pista siguiente" title="Pista siguiente" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg>
     </button>
+    <button type="button" id="player-shuffle" aria-label="Aleatorio desactivado" title="Aleatorio desactivado" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 1.55 1.55L12.96 18H20v-6l-2.04 2.04L14.83 11.4z"/></svg>
+    </button>
+    <button type="button" id="player-repeat" data-mode="off" aria-label="Repetición desactivada" title="Repetición desactivada">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text class="repeat-one" x="12" y="15.5" text-anchor="middle" font-size="9" font-weight="700">1</text></svg>
+    </button>
     <button type="button" id="queue-toggle" aria-expanded="false" aria-controls="queue">Cola</button>
   </div>
   <audio id="player" controls></audio>
@@ -686,8 +697,23 @@ const queueBtn = document.getElementById('queue-toggle');
 const queueEl = document.getElementById('queue');
 const queueList = document.getElementById('queue-list');
 const queueEmpty = document.getElementById('queue-empty');
+const shuffleBtn = document.getElementById('player-shuffle');
+const repeatBtn = document.getElementById('player-repeat');
 let queue = [];
 let index = -1;
+
+// Repetición (off/all/one) y aleatorio: se recuerdan en el navegador; si no
+// deja guardar, dura lo que la página.
+const REPEAT_KEY = 'rusonic-repeat';
+const SHUFFLE_KEY = 'rusonic-shuffle';
+let repeat = 'off';
+let shuffle = false;
+try {
+  repeat = localStorage.getItem(REPEAT_KEY) || 'off';
+  shuffle = localStorage.getItem(SHUFFLE_KEY) === '1';
+} catch {}
+// Orden de la cola antes de barajar: se restaura al apagar el aleatorio.
+let originalQueue = [];
 
 // Las pistas de un álbum (misma carpeta, artista y nombre) usan la portada de
 // la primera que sonó: así cambiar de pista no vuelve a pedirla.
@@ -842,19 +868,94 @@ function playAt(i) {
   artistEl.textContent = t.artist;
   showCover(coverUrl(t, 160));
   prevBtn.disabled = i === 0;
-  nextBtn.disabled = i === queue.length - 1;
+  nextBtn.disabled = i === queue.length - 1 && repeat === 'off';
   markCurrent();
   updateMediaSession(t);
   player.play().catch(() => {});
 }
 const playPrev = () => playAt(index - 1);
-const playNext = () => playAt(index + 1);
+// Siguiente pista con repeat: 'one' repite la actual; 'all' vuelve al
+// principio al llegar al final; 'off' se detiene.
+function playNext() {
+  if (repeat === 'one') { playAt(index); return; }
+  if (index + 1 < queue.length) { playAt(index + 1); return; }
+  if (repeat === 'all') playAt(0);
+}
 
-// Reemplaza la cola y arranca en la pista `start`.
+// Fisher-Yates.
+function shuffleArray(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function renderQueue() {
+  queueList.replaceChildren(...queue.map(queueItem));
+  queueEmpty.hidden = queue.length > 0;
+}
+
+// Sincroniza botones prev/next y el resaltado tras mover la cola.
+function syncControls() {
+  prevBtn.disabled = index <= 0;
+  nextBtn.disabled = index === queue.length - 1 && repeat === 'off';
+  markCurrent();
+}
+
+// Alterna el aleatorio: al encenderlo se baraja la cola conservando la pista
+// actual (queda primera, sin reiniciarla); al apagarlo, se restaura el orden.
+function setShuffle(on) {
+  shuffle = on;
+  try { localStorage.setItem(SHUFFLE_KEY, on ? '1' : '0'); } catch {}
+  const label = on ? 'Aleatorio activado' : 'Aleatorio desactivado';
+  shuffleBtn.setAttribute('aria-pressed', String(on));
+  shuffleBtn.setAttribute('aria-label', label);
+  shuffleBtn.title = label;
+  if (!queue.length) return;
+  const current = queue[index];
+  if (on) {
+    originalQueue = queue.slice();
+    const rest = queue.filter((_, i) => i !== index);
+    queue = [current, ...shuffleArray(rest)];
+    index = 0;
+  } else {
+    queue = originalQueue.slice();
+    originalQueue = [];
+    const found = queue.findIndex((t) => t.path === current.path);
+    index = found < 0 ? 0 : found;
+  }
+  renderQueue();
+  syncControls();
+}
+
+// Ciclo de repetición: off -> all -> one.
+const REPEAT_LABELS = {
+  off: 'Repetición desactivada',
+  all: 'Repetir toda la cola',
+  one: 'Repetir esta pista',
+};
+function setRepeat(mode) {
+  repeat = mode;
+  try { localStorage.setItem(REPEAT_KEY, mode); } catch {}
+  repeatBtn.dataset.mode = mode;
+  repeatBtn.setAttribute('aria-label', REPEAT_LABELS[mode]);
+  repeatBtn.title = REPEAT_LABELS[mode];
+  nextBtn.disabled = index === queue.length - 1 && repeat === 'off';
+}
+
+// Reemplaza la cola y arranca en la pista `start`; con aleatorio encendido,
+// la nueva cola también se baraja (conservando la pista de arranque).
 function playQueue(tracks, start) {
   queue = tracks;
-  queueList.replaceChildren(...tracks.map(queueItem));
-  queueEmpty.hidden = tracks.length > 0;
+  originalQueue = [];
+  if (shuffle) {
+    const current = tracks[start];
+    const rest = tracks.filter((_, i) => i !== start);
+    queue = [current, ...shuffleArray(rest)];
+    start = 0;
+  }
+  renderQueue();
   playAt(start);
 }
 
@@ -918,6 +1019,19 @@ player.addEventListener('error', () => {
 });
 prevBtn.addEventListener('click', playPrev);
 nextBtn.addEventListener('click', playNext);
+shuffleBtn.addEventListener('click', () => setShuffle(!shuffle));
+repeatBtn.addEventListener('click', () => {
+  setRepeat(repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off');
+});
+// Aplica el estado guardado (etiquetas del botón de repetición y de aleatorio)
+// al cargar; la cola arranca vacía en cada página, así que no se baraja nada.
+setRepeat(repeat);
+shuffleBtn.setAttribute('aria-pressed', String(shuffle));
+{
+  const label = shuffle ? 'Aleatorio activado' : 'Aleatorio desactivado';
+  shuffleBtn.setAttribute('aria-label', label);
+  shuffleBtn.title = label;
+}
 queueBtn.addEventListener('click', () => toggleQueue(queueEl.hidden));
 queueList.addEventListener('click', (e) => {
   const item = e.target.closest('li');
