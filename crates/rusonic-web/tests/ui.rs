@@ -109,17 +109,30 @@ async fn player_and_scripts_stay_outside_the_swapped_main() {
         let (main, after) = split_main(&body);
         assert!(!main.contains("<audio") && !main.contains("<script"));
         assert!(after.contains("<audio id=\"player\""), "{uri}");
-        assert!(after.contains("<script>"), "{uri}");
+        // Los scripts de la shell son assets externos (el inline del diálogo
+        // de agregar sigue siendo parte de la fase opcional).
+        assert!(
+            after.contains("<script src=\"/assets/nav.js\" defer>"),
+            "{uri}"
+        );
+        assert!(
+            after.contains("<script type=\"module\" src=\"/assets/player.js\">"),
+            "{uri}"
+        );
     }
 }
 
 #[tokio::test]
 async fn base_html_has_no_inline_style() {
-    // El `<style>` de la shell se movió a /assets/app.css; los scripts inline
-    // todavía viven en el HTML (se externalizan en fases posteriores).
+    // El `<style>` de la shell se movió a /assets/app.css y los scripts a
+    // /assets/nav.js + /assets/player.js (module). El único `<script>` inline
+    // que queda es el del diálogo de agregar (fase opcional del plan).
     let body = Ui::new().await.page("/artists").await;
     assert!(!body.contains("<style"), "got: {body}");
-    assert!(body.contains("<script>"), "got: {body}");
+    assert!(body.contains("<script src=\"/assets/nav.js\" defer>"));
+    assert!(body.contains("<script type=\"module\" src=\"/assets/player.js\">"));
+    // htmx se carga con defer, antes que nav.js (mismo orden de documento).
+    assert!(body.contains("<script src=\"/assets/htmx.min.js\" defer></script>"));
 }
 
 #[tokio::test]
@@ -138,11 +151,22 @@ async fn player_has_labelled_controls_and_a_closed_queue() {
     }
     // Los títulos vienen de los tags de los archivos: nunca como HTML.
     assert!(!player.contains("innerHTML"));
-    // El reproductor cablea shuffle y repeat (definición + listeners).
-    assert!(player.contains("function setShuffle("), "falta setShuffle");
-    assert!(player.contains("function setRepeat("), "falta setRepeat");
-    assert!(player.contains("shuffleBtn.addEventListener('click'"));
-    assert!(player.contains("repeatBtn.addEventListener('click'"));
+}
+
+#[tokio::test]
+async fn player_asset_wires_shuffle_repeat_and_listeners() {
+    // El wiring del reproductor vive en el asset externo (ya no en el HTML).
+    let ui = Ui::new().await;
+    let res = ui.send(Request::get("/assets/player.js"), "").await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let js = html(res).await;
+    // La lógica pura (shuffle, repeat, orden) se importa de player-core.js.
+    assert!(js.contains("from './player-core.js'"), "falta el import");
+    // Cablea shuffle y repeat (definición + listeners).
+    assert!(js.contains("function setShuffle("), "falta setShuffle");
+    assert!(js.contains("function setRepeat("), "falta setRepeat");
+    assert!(js.contains("shuffleBtn.addEventListener('click'"));
+    assert!(js.contains("repeatBtn.addEventListener('click'"));
 }
 
 #[tokio::test]

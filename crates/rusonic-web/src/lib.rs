@@ -175,6 +175,9 @@ pub fn router(state: WebState) -> Router {
             }),
         )
         .route("/assets/app.css", get(assets::app_css))
+        .route("/assets/nav.js", get(assets::nav_js))
+        .route("/assets/player.js", get(assets::player_js))
+        .route("/assets/player-core.js", get(assets::player_core_js))
         .merge(admin)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

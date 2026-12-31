@@ -1,4 +1,4 @@
-//! Integration tests de los assets externos: `/assets/app.css`.
+//! Integration tests de los assets externos: `/assets/app.css` y los scripts.
 
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
@@ -87,4 +87,59 @@ async fn app_css_honors_if_none_match() {
     let res = ui.send(req).await;
     assert_eq!(res.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(res.headers()[header::ETAG], etag);
+}
+
+/// Un script JS se sirve con 200, content-type y cache-control correctos y
+/// un fragmento distintivo de su código; sin sesión redirige a /login; y
+/// If-None-Match con su ETag devuelve 304.
+async fn js_asset(uri: &str, distinctive: &str) {
+    let ui = Ui::new().await;
+
+    // Con sesión: 200 + headers + cuerpo distintivo.
+    let res = ui.send(Request::get(uri)).await;
+    assert_eq!(res.status(), StatusCode::OK, "{uri}");
+    assert_eq!(res.headers()[header::CONTENT_TYPE], "text/javascript");
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "public, max-age=3600");
+    let etag = res
+        .headers()
+        .get(header::ETAG)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let js = String::from_utf8(body.to_vec()).unwrap();
+    assert!(!js.is_empty());
+    assert!(js.contains(distinctive), "falta {distinctive:?} en {uri}");
+
+    // Sin sesión: redirect a /login, como el resto de las rutas protegidas.
+    let res = router(WebState::new(Db::open_in_memory().await.unwrap()))
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::SEE_OTHER, "{uri}");
+    assert_eq!(res.headers()["location"], "/login");
+
+    // Revalidación: el ETag que ya tenemos -> 304.
+    let req = Request::get(uri).header(header::IF_NONE_MATCH, &etag);
+    let res = ui.send(req).await;
+    assert_eq!(res.status(), StatusCode::NOT_MODIFIED, "{uri}");
+    assert_eq!(res.headers()[header::ETAG], etag);
+}
+
+#[tokio::test]
+async fn nav_js_is_served() {
+    js_asset("/assets/nav.js", "htmx:beforeSwap").await;
+}
+
+#[tokio::test]
+async fn player_js_is_served() {
+    js_asset("/assets/player.js", "function setShuffle(").await;
+}
+
+#[tokio::test]
+async fn player_core_js_is_served() {
+    js_asset("/assets/player-core.js", "export function shuffleArray").await;
 }
