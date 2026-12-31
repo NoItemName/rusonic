@@ -3,6 +3,12 @@ use sqlx::Row;
 
 use crate::Db;
 
+/// Ventana de deduplicación de scrobbles (ms): dos pedidos de la misma pista
+/// con timestamps separados menos que esto cuentan como uno. Estilo
+/// Navidrome/reference — evita que un cliente que reenvía el pedido duplique
+/// `play_count`.
+pub(crate) const SCROBBLE_DEDUPE_WINDOW_MS: i64 = 30_000;
+
 impl Db {
     /// Valor de un ajuste global por clave (None si no está definido).
     pub async fn setting(&self, key: &str) -> Result<Option<String>, CoreError> {
@@ -123,6 +129,13 @@ impl Db {
     /// Suma una reproducción a una pista y guarda cuándo (epoch ms).
     /// `time_ms` None = ahora mismo. Es lo único que persiste el scrobble
     /// local (LastFM/ListenBrainz quedan como stub, sin red).
+    ///
+    /// Deduplicación: un segundo scrobble de la misma pista dentro de la
+    /// ventana [`SCROBBLE_DEDUPE_WINDOW_MS`] no incrementa el contador (sin
+    /// esto, reenviar el pedido duplicaba `play_count` 2 → 4). La ventana se
+    /// compara contra el timestamp que se escribe: el `time` del request si
+    /// viene, y si no, ahora. Es lo más simple y coincide con el reference
+    /// (que scrobblea la misma pista varias veces seguidas).
     pub async fn increment_play_count(
         &self,
         path: &str,
@@ -137,10 +150,12 @@ impl Db {
         sqlx::query(
             "UPDATE media_file
              SET play_count = play_count + 1, play_date = ?1
-             WHERE path = ?2",
+             WHERE path = ?2
+               AND (play_date IS NULL OR play_date <= ?1 - ?3)",
         )
         .bind(now)
         .bind(path)
+        .bind(SCROBBLE_DEDUPE_WINDOW_MS)
         .execute(&self.pool)
         .await
         .map_err(|e| CoreError::Db(format!("increment_play_count de {path}: {e}")))?;

@@ -32,25 +32,40 @@ async fn scrobble_unknown_id_is_ok_and_skipped() {
 async fn scrobble_increments_play_count() {
     let st = browse_state("scrobble-ok").await;
     let path = "/m/Queen/Jazz/01 t.mp3";
-    // Scrobble sin time explícito: play_date = ahora.
-    let uri = format!("/rest/scrobble?{AUTH}&id={}", urlencode(path));
-    let body = body_of(get_st(&uri, st.clone()).await).await;
+    const T: i64 = 1_700_000_000_000;
+    let scrobble = |time: Option<i64>| {
+        let mut uri = format!("/rest/scrobble?{AUTH}&id={}", urlencode(path));
+        if let Some(t) = time {
+            uri.push_str(&format!("&time={t}"));
+        }
+        uri
+    };
+    // Primer scrobble con time explícito: se guarda ese valor.
+    let body = body_of(get_st(&scrobble(Some(T)), st.clone()).await).await;
     assert!(body.contains(r#"status="ok""#), "got: {body}");
     assert_eq!(st.db.play_count(path).await.unwrap(), 1);
-    assert!(st.db.play_date_ms(path).await.unwrap().is_some());
-    // Segundo scrobble acumula.
-    let body = body_of(get_st(&uri, st.clone()).await).await;
+    assert_eq!(st.db.play_date_ms(path).await.unwrap(), Some(T));
+
+    // Scrobble apenas 10 s después (dentro de la ventana de 30 s): no
+    // acumula y no mueve la fecha.
+    let body = body_of(get_st(&scrobble(Some(T + 10_000)), st.clone()).await).await;
+    assert!(body.contains(r#"status="ok""#), "got: {body}");
+    assert_eq!(st.db.play_count(path).await.unwrap(), 1);
+    assert_eq!(st.db.play_date_ms(path).await.unwrap(), Some(T));
+
+    // Apenas fuera de la ventana (31 s): sí acumula.
+    let body = body_of(get_st(&scrobble(Some(T + 31_000)), st.clone()).await).await;
     assert!(body.contains(r#"status="ok""#), "got: {body}");
     assert_eq!(st.db.play_count(path).await.unwrap(), 2);
-    // Con time explícito se guarda ese valor.
-    let uri = format!(
-        "/rest/scrobble?{AUTH}&id={}&time=1700000000000",
-        urlencode(path)
-    );
-    let body = body_of(get_st(&uri, st.clone()).await).await;
+    assert_eq!(st.db.play_date_ms(path).await.unwrap(), Some(T + 31_000));
+
+    // Sin time: ahora; repetido de inmediato se deduplica.
+    let body = body_of(get_st(&scrobble(None), st.clone()).await).await;
     assert!(body.contains(r#"status="ok""#), "got: {body}");
-    assert_eq!(
-        st.db.play_date_ms(path).await.unwrap(),
-        Some(1_700_000_000_000)
-    );
+    assert_eq!(st.db.play_count(path).await.unwrap(), 3);
+    let now = st.db.play_date_ms(path).await.unwrap().unwrap();
+    let body = body_of(get_st(&scrobble(None), st.clone()).await).await;
+    assert!(body.contains(r#"status="ok""#), "got: {body}");
+    assert_eq!(st.db.play_count(path).await.unwrap(), 3);
+    assert_eq!(st.db.play_date_ms(path).await.unwrap(), Some(now));
 }

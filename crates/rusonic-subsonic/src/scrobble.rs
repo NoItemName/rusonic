@@ -9,6 +9,10 @@
 //! Contrato igual al reference: `id` repetible (una o más pistas), `time`
 //! opcional por pista (epoch ms); si `time` viene, la cantidad debe
 //! coincidir con la de `id` (si no, error genérico).
+//!
+//! Scrobblear dos veces la misma pista dentro de la ventana de deduplicación
+//! (30 s, ver `SCROBBLE_DEDUPE_WINDOW_MS` en rusonic-db) no duplica el
+//! contador: el segundo pedido se ignora.
 
 use axum::extract::{RawQuery, State};
 use axum::response::Response;

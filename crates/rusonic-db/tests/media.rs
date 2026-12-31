@@ -208,9 +208,16 @@ async fn scrobble_increments_play_count_and_stores_date() {
         Some(1_700_000_000_000)
     );
 
-    // Acumula.
+    // Dentro de la ventana de deduplicación (30 s): no acumula.
     database
         .increment_play_count("/music/a.mp3", Some(1_700_000_000_001))
+        .await
+        .unwrap();
+    assert_eq!(database.play_count("/music/a.mp3").await.unwrap(), 1);
+
+    // Fuera de la ventana: acumula.
+    database
+        .increment_play_count("/music/a.mp3", Some(1_700_000_000_000 + 31_000))
         .await
         .unwrap();
     assert_eq!(database.play_count("/music/a.mp3").await.unwrap(), 2);
@@ -226,6 +233,13 @@ async fn scrobble_increments_play_count_and_stores_date() {
         .unwrap()
         .unwrap();
     assert!(now > 1_700_000_000_000, "got: {now}");
+
+    // Sin time repetido de inmediato: lo deduplica contra "ahora".
+    database
+        .increment_play_count("/music/a.mp3", None)
+        .await
+        .unwrap();
+    assert_eq!(database.play_count("/music/a.mp3").await.unwrap(), 3);
 
     // Pista inexistente: no-op silencioso (0 filas afectadas).
     database
