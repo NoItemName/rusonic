@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Artistas</h1>
+{% include "folders.html" %}
+{% if artists.is_empty() %}
+<p class="muted">{% if folders.root.is_some() %}No hay artistas en esta carpeta.{% else %}No hay artistas todavía. Escaneá tu música en Ajustes.{% endif %}</p>
+{% else %}
+<div class="card-grid">
+  {% for (name, albums) in artists %}
+  <div class="card">
+    <a href="/artist/{{ name | urlencode_strict }}{{ folders.query }}">{{ name }}</a>
+    <div class="meta">{{ albums }} álbum{% if *albums != 1 %}es{% endif %}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }} · rusonic</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#171310">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+{# historyCacheSize: atrás/adelante pide la página al servidor, así no se ven
+   datos viejos ni quedan páginas en localStorage después de salir.
+   defaultSettleDelay: htmx activa el contenido nuevo en el acto. Con la
+   demora de fábrica, un click inmediato enviaba el formulario sin htmx y
+   la recarga cortaba el reproductor. #}
+<meta name="htmx-config" content='{"historyCacheSize":0,"defaultSettleDelay":0}'>
+<script src="/assets/htmx.min.js"></script>
+<style>
+/* ============ Design tokens ============ */
+:root {
+  color-scheme: dark;
+
+  /* Paleta cálida: carbón + óxido + crema (acorde al logo). */
+  --bg:        oklch(16% 0.015 60);
+  --bg-deep:   oklch(12% 0.012 60);
+  --surface:   oklch(21% 0.016 60);
+  --surface-2: oklch(25% 0.018 60);
+  --line:      oklch(32% 0.02  60);
+  --text:      oklch(92% 0.02  75);
+  --text-dim:  oklch(68% 0.025 70);
+  --accent:    oklch(70% 0.15  45);   /* óxido */
+  --accent-2:  oklch(75% 0.09  190);  /* teal, acento chico */
+  --star:      oklch(85% 0.14  90);
+  --danger:    oklch(65% 0.18  30);
+
+  --radius:    0.75rem;
+  --radius-sm: 0.5rem;
+  --shadow:    0 0.5rem 1.5rem oklch(8% 0.01 60 / 0.45);
+  --glass:     oklch(18% 0.015 60 / 0.82);
+
+  --font: system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, monospace;
+
+  /* Alto de la barra de navegación: ahí se pega la cabecera de las tablas. */
+  --nav-height: 3.7rem;
+}
+@media (max-width: 64rem) { :root { --nav-height: 3.05rem; } }
+
+@layer reset, base, layout, components, utilities;
+
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; }
+  * { margin: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  img, svg, video { display: block; max-width: 100%; }
+  button, input, select { font: inherit; color: inherit; }
+}
+
+@layer base {
+  body {
+    font-family: var(--font);
+    line-height: 1.55;
+    color: var(--text);
+    background:
+      radial-gradient(120rem 60rem at 85% -10%, oklch(30% 0.05 45 / 0.25), transparent 60%),
+      radial-gradient(90rem 50rem at -10% 110%, oklch(28% 0.04 190 / 0.15), transparent 55%),
+      var(--bg);
+    background-attachment: fixed;
+    min-height: 100dvh;
+    scrollbar-color: var(--line) transparent;
+  }
+
+  ::selection { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+
+  h1, h2, h3 { line-height: 1.2; text-wrap: balance; letter-spacing: -0.01em; }
+  h1 { font-size: clamp(1.4rem, 1.1rem + 1.2vw, 1.9rem); }
+
+  a {
+    color: var(--accent);
+    text-decoration: none;
+    text-underline-offset: 0.2em;
+  }
+  a:hover { text-decoration: underline; }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: var(--surface);
+    padding: 0.1em 0.35em;
+    border-radius: 0.3em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer layout {
+  /* Barra de navegación sticky con vidrio. */
+  nav {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding: 0.6rem 1.25rem;
+    background: var(--glass);
+    backdrop-filter: blur(14px) saturate(1.3);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  nav .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: 0.02em;
+    color: var(--text);
+    margin-right: 0.5rem;
+  }
+  nav .brand img { width: 1.6rem; height: 1.6rem; image-rendering: pixelated; }
+  nav .brand:hover { text-decoration: none; color: var(--accent); }
+
+  nav > a {
+    padding: 0.35rem 0.6rem;
+    border-radius: var(--radius-sm);
+    color: var(--text-dim);
+    font-size: 0.92rem;
+    transition: color 0.15s, background-color 0.15s;
+  }
+  nav > a:hover {
+    color: var(--text);
+    background: color-mix(in oklab, var(--accent) 12%, transparent);
+    text-decoration: none;
+  }
+
+  nav .spacer { flex: 1; }
+  nav .user {
+    /* Lo que sobra en la fila: un nombre largo no la parte en dos. */
+    max-width: calc(100vw - 61.5rem);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+  }
+
+  nav form.search { display: flex; gap: 0.4rem; }
+  nav form.search input[type=search] {
+    width: clamp(8rem, 20vw, 14rem);
+    padding: 0.4rem 0.85rem;
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  nav form.search input[type=search]:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
+  }
+
+  /* Tablets y celulares: una fila de 2.5rem, que es lo mínimo cómodo para el
+     dedo. Quedan solo el logo sin su texto y lo que se puede tocar; el usuario
+     está en Ajustes. */
+  @media (max-width: 64rem) {
+    nav { flex-wrap: nowrap; gap: 0.25rem; padding: 0.25rem 0.5rem; }
+    nav > a, nav .brand { display: inline-flex; align-items: center; justify-content: center; }
+    nav > a, nav input, nav button { min-height: 2.5rem; }
+    nav .brand { flex: none; width: 2.5rem; margin: 0; padding: 0; gap: 0; font-size: 0; }
+    nav .spacer, nav .user { display: none; }
+    nav form.search { flex: 1; min-width: 0; gap: 0.25rem; }
+    nav form.search input[type=search] { width: 100%; min-width: 0; }
+  }
+
+  /* Celular vertical: las secciones arriba; la búsqueda y Salir abajo. */
+  @media (max-width: 40rem) {
+    nav { flex-wrap: wrap; }
+    nav > a { flex: 1 1 auto; padding-inline: 0.2rem; font-size: 0.88rem; }
+    nav form.search { flex-basis: calc(100% - 5rem); }
+  }
+
+  main {
+    max-width: 74rem;
+    margin-inline: auto;
+    padding: 1.5rem 1.5rem 7rem;
+  }
+
+  main > h1 { margin: 0.25rem 0 1.25rem; overflow-wrap: anywhere; }
+
+  /* Grilla de tarjetas: artistas y álbumes. */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+    gap: 0.9rem;
+  }
+}
+
+@layer components {
+  /* Tarjetas. */
+  .card {
+    container-type: inline-size;
+    background: linear-gradient(160deg, var(--surface), var(--bg-deep));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem;
+    box-shadow: var(--shadow);
+    transition: transform 0.18s ease, border-color 0.18s ease;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+  }
+  .card > a { font-weight: 650; font-size: 1.02rem; }
+  .card .meta {
+    margin-top: 0.35rem;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+  }
+  @container (min-width: 16rem) {
+    .card { padding: 1.2rem; }
+  }
+
+  /* Tablas de pistas. */
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.92rem;
+  }
+  thead th {
+    position: sticky;
+    top: var(--nav-height);
+    z-index: 1;
+    text-align: left;
+    padding: 0.55rem 0.6rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    background: color-mix(in oklab, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  tbody td {
+    padding: 0.5rem 0.6rem;
+    border-bottom: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+    vertical-align: middle;
+  }
+  tbody tr { transition: background-color 0.12s; }
+  tbody tr:hover { background: color-mix(in oklab, var(--accent) 7%, transparent); }
+  tbody tr:has(.star.on) td:first-child { box-shadow: inset 3px 0 0 var(--star); }
+  td:first-child { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  td:nth-child(5), th:nth-child(5) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* Botones. */
+  button {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 0.35rem 0.85rem;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  button:hover {
+    background: color-mix(in oklab, var(--accent) 18%, var(--surface-2));
+    border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
+  }
+  button:active { transform: scale(0.97); }
+
+  select {
+    min-height: 2.5rem;
+    max-width: 100%;
+    padding: 0.35rem 0.6rem;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  button.star, button.rate {
+    background: none;
+    border: none;
+    padding: 0.15rem 0.3rem;
+    line-height: 1;
+  }
+  button.star { font-size: 1.15rem; color: var(--text-dim); }
+  button.star.on { color: var(--star); }
+  button.rate { font-size: 0.95rem; color: color-mix(in oklab, var(--text-dim) 55%, transparent); }
+  button.rate.on { color: var(--star); }
+  button.star:hover, button.rate:hover { transform: scale(1.2); background: none; }
+
+  /* Formularios en línea (crear playlist, rating). */
+  .inline-form { display: inline-flex; gap: 0.4rem; align-items: center; }
+  .inline-form input[type=text] {
+    padding: 0.45rem 0.8rem;
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    min-width: 14rem;
+  }
+  .inline-form input[type=text]:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
+  }
+
+  /* Reproductor fijo con vidrio. */
+  .player {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.6rem 1.25rem;
+    background: var(--glass);
+    backdrop-filter: blur(16px) saturate(1.3);
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -0.5rem 1.5rem oklch(8% 0.01 60 / 0.5);
+  }
+  .player:has(.notice:not([hidden])) { flex-wrap: wrap; }
+  .player .notice { flex-basis: 100%; color: var(--danger); font-size: 0.88rem; }
+  .player .info { flex: 1; min-width: 0; }
+  .player .info .t {
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .player .info .a {
+    color: var(--text-dim);
+    font-size: 0.82rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .player audio { height: 2.4rem; width: min(24rem, 45vw); }
+  .player .controls { display: flex; gap: 0.4rem; }
+  .player .controls button { min-width: 2.6rem; min-height: 2.4rem; }
+  .player .controls svg { width: 1.2rem; margin-inline: auto; fill: currentColor; }
+  .player button:disabled { opacity: 0.4; pointer-events: none; }
+
+  /* Cola: panel sobre el reproductor. */
+  .queue {
+    position: absolute;
+    right: 1.25rem;
+    bottom: calc(100% + 0.5rem);
+    width: min(26rem, 100% - 2.5rem);
+    max-height: min(28rem, 60dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .queue p { padding-inline: 0.7rem; }
+  .queue ol { list-style: none; padding: 0; }
+  .queue button {
+    display: block;
+    width: 100%;
+    padding: 0.45rem 0.7rem;
+    text-align: left;
+    background: none;
+    border-color: transparent;
+  }
+  .queue button:hover { background: color-mix(in oklab, var(--accent) 12%, transparent); }
+  .queue button[aria-current] {
+    background: color-mix(in oklab, var(--accent) 20%, transparent);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .queue .t, .queue .a { display: block; overflow-wrap: anywhere; }
+  .queue .t { font-weight: 600; }
+  .queue .a { color: var(--text-dim); font-size: 0.82rem; }
+
+  @media (max-width: 64rem) {
+    .player { padding-block: 0.4rem; }
+    .player .controls button { min-height: 2.5rem; }
+  }
+
+  @media (max-width: 40rem) {
+    .player { flex-wrap: wrap; gap: 0.4rem 0.75rem; }
+    .player audio { width: 100%; }
+    .queue { inset-inline: 0.5rem; width: auto; }
+
+    /* La tabla scrollea por dentro: si ensancha la página, el reproductor
+       fijo queda fuera de la pantalla. La última columna (▶) no se mueve. */
+    table { display: block; overflow-x: auto; }
+    thead th { position: static; }
+    tbody td:last-child { position: sticky; right: 0; background: var(--bg); }
+  }
+
+  /* Filtro por carpeta de música: una fila de opciones. */
+  .folders { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block: 0 1.25rem; }
+  .folders a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0.3rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    color: var(--text-dim);
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;
+  }
+  .folders a:hover { color: var(--text); border-color: var(--accent); text-decoration: none; }
+  .folders a[aria-current] {
+    color: var(--text);
+    border-color: var(--accent);
+    background: color-mix(in oklab, var(--accent) 20%, transparent);
+  }
+
+  .error {
+    color: var(--danger);
+    font-size: 0.88rem;
+    margin-top: 0.6rem;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+    margin: 0.9rem 0;
+  }
+
+  /* Playlists: botones de fila, edición y diálogo de agregar. */
+  .row-actions { display: flex; gap: 0.3rem; justify-content: flex-end; }
+  .row-actions button { min-width: 2.1rem; padding-inline: 0.4rem; }
+  .edit { margin-block: 0.9rem; }
+  .edit summary { width: fit-content; cursor: pointer; color: var(--text-dim); }
+  .edit label { display: inline-flex; gap: 0.4rem; align-items: center; }
+  .edit input[type=checkbox] { accent-color: var(--accent); }
+
+  dialog {
+    width: min(26rem, 100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 1.2rem;
+    overflow-y: auto;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  dialog::backdrop { background: oklch(8% 0.01 60 / 0.6); }
+  dialog h2 { font-size: 1.1rem; overflow-wrap: anywhere; outline: none; }
+  dialog .error:empty { display: none; }
+  dialog ul {
+    display: grid;
+    gap: 0.4rem;
+    max-height: 40dvh;
+    padding: 0.25rem;
+    overflow-y: auto;
+    list-style: none;
+  }
+  dialog li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+  dialog .inline-form { display: flex; flex-wrap: wrap; }
+  dialog .inline-form input[type=text] { flex: 1; min-width: 10rem; }
+  dialog form, #add-list { margin-top: 0.9rem; }
+
+  .toast {
+    position: fixed;
+    top: 1rem;
+    left: 50%;
+    z-index: 30;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+    translate: -50%;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+  }
+  .toast:not(:empty) {
+    padding: 0.6rem 1rem;
+    background: var(--surface-2);
+    border: 1px solid var(--accent-2);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+  }
+}
+
+@layer utilities {
+  .muted { color: var(--text-dim); }
+  p.muted { margin-block: 0.5rem; }
+}
+
+/* Portadas: cuadrado de tamaño fijo con una nota de fondo, que es lo que se
+   ve mientras carga la imagen o si no hay. */
+@layer components {
+  .cover {
+    display: block;
+    flex: none;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2) center / 45% no-repeat
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%238a7a6c'%3E%3Cpath d='M12 3v10.6A4 4 0 1 0 14 17V7h4V3z'/%3E%3C/svg%3E");
+  }
+  .cover img { width: 100%; height: 100%; object-fit: cover; }
+  .cover img[hidden] { display: none; }
+
+  .card > a:has(.cover) { display: block; overflow-wrap: anywhere; }
+  .card .cover { margin-bottom: 0.7rem; }
+
+  .with-cover { display: flex; align-items: center; gap: 1.25rem; }
+  .with-cover > :last-child { min-width: 0; overflow-wrap: anywhere; }
+  .with-cover .cover { width: clamp(6rem, 22vw, 11rem); }
+
+  .player .cover { width: 3rem; }
+
+  @media (max-width: 40rem) {
+    /* Dos álbumes por fila. */
+    .card-grid:has(.cover) { grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr)); }
+    .player .cover { width: 2.4rem; }
+  }
+}
+</style>
+</head>
+{# hx-boost: links y formularios reemplazan solo #main (ver el script de
+   navegación), para no cortar el reproductor. Sin JS navegan normalmente. #}
+<body hx-boost="true">
+<nav>
+  <a class="brand" href="/artists"><img src="/assets/logo.svg" alt="">rusonic</a>
+  <a href="/artists">Artistas</a>
+  <a href="/starred">Favoritas</a>
+  <a href="/playlists">Playlists</a>
+  <a href="/settings">Ajustes</a>
+  <span class="spacer"></span>
+  <form class="search" action="/search" method="get" role="search">
+    <input type="search" name="q" placeholder="Buscar…" aria-label="Buscar">
+    <button type="submit">Buscar</button>
+  </form>
+  <span class="user">{{ page.user.username }}</span>
+  <form action="/logout" method="post" hx-boost="false"><button type="submit">Salir</button></form>
+</nav>
+<main id="main" hx-history-elt>
+{% block content %}{% endblock %}
+</main>
+<div class="player">
+  <p id="notice" class="notice" role="alert" hidden></p>
+  <span class="cover"><img id="player-cover" alt="" hidden></span>
+  <div class="info">
+    <div class="t" id="player-title">—</div>
+    <div class="a" id="player-artist"></div>
+  </div>
+  <div class="controls" role="group" aria-label="Controles de reproducción">
+    <button type="button" id="player-prev" aria-label="Pista anterior" title="Pista anterior" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg>
+    </button>
+    <button type="button" id="player-next" aria-label="Pista siguiente" title="Pista siguiente" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg>
+    </button>
+    <button type="button" id="queue-toggle" aria-expanded="false" aria-controls="queue">Cola</button>
+  </div>
+  <audio id="player" controls></audio>
+  <section id="queue" class="queue" aria-label="Cola de reproducción" hidden>
+    <p id="queue-empty" class="muted">La cola está vacía.</p>
+    <ol id="queue-list"></ol>
+  </section>
+</div>
+<script>
+// Navegación: los links y formularios con hx-boost reemplazan solo #main.
+// Se configura acá y no con hx-target/hx-select en <body> porque esos
+// atributos se heredan y romperían los hx-post que piden un fragmento.
+const noticeEl = document.getElementById('notice');
+const scrollByPath = new Map();
+let currentNav = null; // XHR de la navegación en curso
+
+function showNotice(text) {
+  noticeEl.textContent = text;
+  noticeEl.hidden = !text;
+}
+
+// Una navegación nueva cancela la anterior: gana el último click.
+function startNavigation(xhr) {
+  if (currentNav) currentNav.abort();
+  currentNav = xhr;
+  cancelRefreshes();
+}
+
+// Los refrescos periódicos (hx-get) paran mientras se navega: una respuesta
+// tardía pisaría la URL y el título de la página nueva. Si la navegación
+// falla, siguen solos. Los POST no se cortan: se perdería el cambio.
+function cancelRefreshes() {
+  for (const el of document.querySelectorAll('#main [hx-get].htmx-request')) {
+    htmx.trigger(el, 'htmx:abort');
+  }
+}
+
+function navigating() {
+  const { UNSENT, DONE } = XMLHttpRequest;
+  return currentNav && currentNav.readyState !== UNSENT && currentNav.readyState !== DONE;
+}
+
+document.body.addEventListener('htmx:beforeRequest', (e) => {
+  if (e.target.matches('#main [hx-get]') && navigating()) e.preventDefault();
+});
+
+document.body.addEventListener('htmx:beforeSend', (e) => {
+  if (e.detail.boosted) startNavigation(e.detail.xhr);
+});
+
+document.body.addEventListener('htmx:beforeSwap', (e) => {
+  if (!e.detail.boosted || !e.detail.shouldSwap) return;
+  showNotice('');
+  e.detail.target = document.getElementById('main');
+  e.detail.selectOverride = '#main';
+  // settle:0ms sube el scroll junto con el reemplazo, sin parpadeo.
+  e.detail.swapOverride = 'outerHTML settle:0ms show:window:top';
+});
+
+const CONNECTION_ERROR = 'No se pudo conectar con el servidor.';
+// Los 409 y 422 traen el mensaje para el usuario en el cuerpo.
+function errorText({ status, responseText }) {
+  return status === 409 || status === 422
+    ? responseText
+    : 'El servidor respondió con un error (' + status + ').';
+}
+
+document.body.addEventListener('htmx:responseError', (e) => {
+  showNotice(errorText(e.detail.xhr));
+});
+document.body.addEventListener('htmx:sendError', () => {
+  showNotice(CONNECTION_ERROR);
+});
+
+// Atrás/adelante: htmx pide la página de nuevo; acá se recuerda el scroll
+// y se cubren los errores, que htmx deja con el contenido anterior.
+function historyError(text) {
+  const p = document.createElement('p');
+  p.className = 'muted';
+  p.textContent = text;
+  document.getElementById('main').replaceChildren(p);
+}
+
+document.body.addEventListener('htmx:beforeHistorySave', (e) => {
+  scrollByPath.set(e.detail.path, window.scrollY);
+});
+document.body.addEventListener('htmx:historyCacheMiss', (e) => {
+  startNavigation(e.detail.xhr);
+  e.detail.xhr.addEventListener('error', () => {
+    historyError(CONNECTION_ERROR);
+  });
+});
+document.body.addEventListener('htmx:historyRestore', (e) => {
+  showNotice('');
+  window.scrollTo(0, scrollByPath.get(e.detail.path) || 0);
+});
+document.body.addEventListener('htmx:historyCacheMissLoadError', (e) => {
+  const login = e.detail.xhr.getResponseHeader('HX-Redirect');
+  if (login) {
+    location.href = login;
+  } else {
+    historyError('No se pudo cargar la página (' + e.detail.xhr.status + ').');
+  }
+});
+</script>
+<script>
+// Reproductor: cola de pistas + navegación automática al terminar. Los datos
+// de las pistas se escriben siempre con textContent, nunca como HTML.
+const player = document.getElementById('player');
+const titleEl = document.getElementById('player-title');
+const artistEl = document.getElementById('player-artist');
+const coverEl = document.getElementById('player-cover');
+const prevBtn = document.getElementById('player-prev');
+const nextBtn = document.getElementById('player-next');
+const queueBtn = document.getElementById('queue-toggle');
+const queueEl = document.getElementById('queue');
+const queueList = document.getElementById('queue-list');
+const queueEmpty = document.getElementById('queue-empty');
+let queue = [];
+let index = -1;
+
+// Las pistas de un álbum (misma carpeta, artista y nombre) usan la portada de
+// la primera que sonó: así cambiar de pista no vuelve a pedirla.
+const albumCovers = new Map();
+function coverUrl(track, size) {
+  let path = track.path;
+  if (track.album) {
+    const folder = path.slice(0, path.lastIndexOf('/'));
+    const key = JSON.stringify([folder, track.artist, track.album]);
+    if (!albumCovers.has(key)) albumCovers.set(key, path);
+    path = albumCovers.get(key);
+  }
+  return '/cover?size=' + size + '&path=' + encodeURIComponent(path);
+}
+
+// Oculta hasta que carga: si la pista no tiene portada queda el marcador.
+function showCover(url) {
+  if (coverEl.getAttribute('src') === url) return;
+  coverEl.hidden = true;
+  coverEl.src = url;
+}
+
+// Calidad elegida en Ajustes: 'original', 'saver' o 'auto'. Se recuerda en el
+// navegador; si no deja guardar, dura lo que la página.
+const QUALITY_KEY = 'rusonic-quality';
+const connection = navigator.connection; // Safari y Firefox no lo tienen
+const playsOpus = player.canPlayType('audio/ogg; codecs=opus') !== '';
+let quality = 'original';
+try {
+  quality = localStorage.getItem(QUALITY_KEY) || quality;
+} catch {}
+
+function savesData() {
+  if (!playsOpus) return false;
+  if (quality !== 'auto') return quality === 'saver';
+  return Boolean(connection) && (connection.saveData
+    || connection.type === 'cellular'
+    || ['slow-2g', '2g', '3g'].includes(connection.effectiveType));
+}
+
+function streamUrl(track) {
+  return '/stream?path=' + encodeURIComponent(track.path) + (savesData() ? '&quality=saver' : '');
+}
+
+// Hace que el servidor tenga lista la versión liviana, bajando un solo byte.
+async function prepare(url) {
+  if (!url.endsWith('&quality=saver')) return;
+  try {
+    await fetch(url, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
+  } catch {}
+}
+
+// Cambia el audio y sigue desde `position`, que se aplica recién cuando se
+// conoce la duración. Si el servidor está convirtiendo, avisa.
+let resumeAt = 0;
+let waitTimer = 0;
+function load(url, position) {
+  stopPreload();
+  resumeAt = position;
+  player.src = url;
+  clearTimeout(waitTimer);
+  waitTimer = setTimeout(() => { artistEl.textContent = 'Preparando…'; }, 500);
+}
+function loaded() {
+  clearTimeout(waitTimer);
+  if (queue[index]) artistEl.textContent = queue[index].artist;
+}
+
+// Aplica la calidad a lo que está sonando sin perder la posición. Lo anterior
+// sigue sonando hasta que lo nuevo está listo.
+async function applyQuality() {
+  const track = queue[index];
+  if (!track) return;
+  const url = streamUrl(track);
+  if (player.getAttribute('src') === url) return;
+  await prepare(url);
+  // Mientras tanto pudo cambiar la pista o la calidad.
+  if (queue[index] !== track || streamUrl(track) !== url) return;
+  if (player.getAttribute('src') === url) return;
+  const paused = player.paused;
+  load(url, resumeAt || player.currentTime);
+  if (!paused) player.play().catch(() => {});
+}
+
+// Próximo tema: a los pocos segundos se le pide al servidor que lo convierta
+// (sin bajarlo), y recién cerca del final se baja, y solo ese. Al llegar su
+// turno el reproductor lo toma de la caché del navegador.
+const PREPARE_AFTER = 5; // segundos
+const PRELOAD_BEFORE_END = 30;
+const preloader = new Audio();
+preloader.preload = 'auto';
+let preparedUrl = '';
+
+function prepareNext() {
+  const next = queue[index + 1];
+  if (!next) return;
+  const url = streamUrl(next);
+  if (player.currentTime > PREPARE_AFTER && preparedUrl !== url) {
+    preparedUrl = url;
+    prepare(url);
+  }
+  const left = player.duration - player.currentTime;
+  if (left < PRELOAD_BEFORE_END && preloader.getAttribute('src') !== url) preloader.src = url;
+}
+
+// Corta la descarga: mientras dura, el navegador hace esperar a cualquier
+// otra de la misma URL.
+function stopPreload() {
+  if (!preloader.hasAttribute('src')) return;
+  preloader.removeAttribute('src');
+  preloader.load();
+}
+
+// Selector de Ajustes; en las demás páginas no está.
+function showQuality() {
+  const select = document.getElementById('quality');
+  if (!select) return;
+  select.value = quality;
+  let now = '';
+  if (!playsOpus) {
+    now = 'Este navegador no reproduce Opus: siempre se usa el original.';
+  } else if (quality === 'auto') {
+    now = connection
+      ? 'Con la conexión actual: ' + (savesData() ? 'ahorro de datos.' : 'original.')
+      : 'Este navegador no informa el tipo de conexión: se usa el original.';
+  }
+  document.getElementById('quality-now').textContent = now;
+}
+
+showQuality();
+document.body.addEventListener('htmx:load', showQuality);
+document.body.addEventListener('htmx:historyRestore', showQuality);
+// En automática, un cambio de red vale desde el próximo tema.
+if (connection) connection.addEventListener('change', showQuality);
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'quality') return;
+  quality = e.target.value;
+  try {
+    localStorage.setItem(QUALITY_KEY, quality);
+  } catch {}
+  showQuality();
+  applyQuality();
+});
+
+// Toca la pista `i` de la cola; fuera de rango no hace nada.
+function playAt(i) {
+  const t = queue[i];
+  if (!t) return;
+  index = i;
+  load(streamUrl(t), 0);
+  titleEl.textContent = t.title;
+  artistEl.textContent = t.artist;
+  showCover(coverUrl(t, 160));
+  prevBtn.disabled = i === 0;
+  nextBtn.disabled = i === queue.length - 1;
+  markCurrent();
+  updateMediaSession(t);
+  player.play().catch(() => {});
+}
+const playPrev = () => playAt(index - 1);
+const playNext = () => playAt(index + 1);
+
+// Reemplaza la cola y arranca en la pista `start`.
+function playQueue(tracks, start) {
+  queue = tracks;
+  queueList.replaceChildren(...tracks.map(queueItem));
+  queueEmpty.hidden = tracks.length > 0;
+  playAt(start);
+}
+
+function queueItem(track) {
+  const title = document.createElement('span');
+  title.className = 't';
+  title.textContent = track.title;
+  const artist = document.createElement('span');
+  artist.className = 'a';
+  artist.textContent = track.artist;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.append(title, artist);
+  const item = document.createElement('li');
+  item.append(btn);
+  return item;
+}
+
+// Resalta la pista actual y la deja a la vista si la cola está abierta.
+function markCurrent() {
+  const old = queueList.querySelector('[aria-current]');
+  if (old) old.removeAttribute('aria-current');
+  const item = queueList.children[index];
+  if (!item) return;
+  item.firstElementChild.setAttribute('aria-current', 'true');
+  if (!queueEl.hidden) item.scrollIntoView({ block: 'nearest' });
+}
+
+function toggleQueue(open) {
+  queueEl.hidden = !open;
+  queueBtn.setAttribute('aria-expanded', String(open));
+  if (open) markCurrent();
+}
+
+// Datos y teclas multimedia del sistema. Play/pausa ya los maneja el
+// navegador sobre el <audio>.
+function updateMediaSession(track) {
+  if (!('mediaSession' in navigator)) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    artwork: [{ src: coverUrl(track, 512) }],
+  });
+  navigator.mediaSession.setActionHandler('previoustrack', prevBtn.disabled ? null : playPrev);
+  navigator.mediaSession.setActionHandler('nexttrack', nextBtn.disabled ? null : playNext);
+}
+
+coverEl.addEventListener('load', () => { coverEl.hidden = false; });
+player.addEventListener('ended', playNext);
+player.addEventListener('playing', () => showNotice(''));
+player.addEventListener('loadedmetadata', () => {
+  loaded();
+  if (resumeAt) player.currentTime = resumeAt;
+  resumeAt = 0;
+});
+player.addEventListener('timeupdate', prepareNext);
+player.addEventListener('error', () => {
+  loaded();
+  showNotice('No se pudo reproducir «' + titleEl.textContent + '».');
+});
+prevBtn.addEventListener('click', playPrev);
+nextBtn.addEventListener('click', playNext);
+queueBtn.addEventListener('click', () => toggleQueue(queueEl.hidden));
+queueList.addEventListener('click', (e) => {
+  const item = e.target.closest('li');
+  if (item) playAt([...queueList.children].indexOf(item));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || queueEl.hidden) return;
+  toggleQueue(false);
+  queueBtn.focus();
+});
+
+// ▶ de una fila y "Reproducir todo": encolan todas las filas visibles. Se
+// ubica la fila por posición porque una playlist puede repetir pistas.
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-action]');
+  if (!btn) return;
+  const rows = [...document.querySelectorAll('tr[data-path]')];
+  const start = btn.dataset.action === 'play' ? rows.indexOf(btn.closest('tr')) : 0;
+  if (!rows.length) return;
+  playQueue(rows.map(({ dataset: d }) => (
+    { path: d.path, title: d.title, artist: d.artist, album: d.album }
+  )), start);
+});
+</script>
+{% include "add_dialog.html" %}
+</body>
+</html>

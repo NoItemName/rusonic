@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "account_style.html" %}
+<style>
+@layer components {
+  .users { padding: 0; list-style: none; }
+  .users > li { padding-block: 0.9rem; border-bottom: 1px solid var(--line); }
+  .users p { overflow-wrap: anywhere; }
+  .users .actions { margin-block: 0.6rem; }
+}
+</style>
+<h1>Usuarios</h1>
+{% if let Some(done) = done %}<p class="done" role="status">{{ done }}</p>{% endif %}
+
+<ul class="users">
+{% for user in users %}
+<li>
+  <p><strong>{{ user.username }}</strong>
+    <span class="muted">{% if user.me %}· vos {% endif %}{% if user.admin %}· admin {% endif %}· {{ user.playlists }} playlist{% if user.playlists != 1 %}s{% endif %}</span></p>
+  <div class="actions">
+    <form action="/settings/users/role" method="post"{% if user.me && user.admin %} hx-confirm="Vas a dejar de ser admin y no vas a poder volver a esta página. ¿Seguir?"{% endif %}>
+      <input type="hidden" name="username" value="{{ user.username }}">
+      <input type="hidden" name="admin" value="{{ !user.admin }}">
+      <button type="submit" aria-label="{% if user.admin %}Quitar admin a{% else %}Hacer admin a{% endif %} {{ user.username }}">{% if user.admin %}Quitar admin{% else %}Hacer admin{% endif %}</button>
+    </form>
+    <form action="/settings/users/delete" method="post"
+          hx-confirm="¿Borrar {% if user.me %}tu propio usuario{% else %}a {{ user.username }}{% endif %}? Se borran también {% if user.playlists == 1 %}su playlist{% else if user.playlists > 1 %}sus {{ user.playlists }} playlists{% endif %}{% if user.playlists > 0 %}, {% endif %}sus favoritas y sus puntuaciones. No se puede deshacer.">
+      <input type="hidden" name="username" value="{{ user.username }}">
+      <button type="submit" aria-label="Borrar a {{ user.username }}">Borrar</button>
+    </form>
+  </div>
+  {% if user.admin %}
+  <p class="muted">Carpetas: {{ user.folder_summary }}.</p>
+  {% else if !user.folders.is_empty() %}
+  <details class="edit">
+    <summary>Carpetas: {{ user.folder_summary }}</summary>
+    <form class="fields" action="/settings/users/folders" method="post">
+      <input type="hidden" name="username" value="{{ user.username }}">
+      {% for folder in user.folders %}
+      <label class="check"><input type="checkbox" name="folder" value="{{ folder.id }}"{% if folder.checked %} checked{% endif %}> {{ folder.name }}</label>
+      {% endfor %}
+      <p class="muted">Sin ninguna carpeta tildada no ve música. El rol admin ve todas.</p>
+      <button type="submit">Guardar carpetas</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if user.me %}
+  <p><a href="/settings/account">Cambiar tu contraseña</a></p>
+  {% else %}
+  <details class="edit">
+    <summary>Restablecer contraseña</summary>
+    <form class="fields" action="/settings/users/password" method="post">
+      <input type="hidden" name="username" value="{{ user.username }}">
+      <label class="field">Contraseña nueva para {{ user.username }}
+        <input type="password" name="password" autocomplete="new-password" required></label>
+      <label class="field">Repetí la contraseña nueva
+        <input type="password" name="repeat" autocomplete="new-password" required></label>
+      <p class="muted">Se cierran sus sesiones. Su clave para apps, si tiene, sigue funcionando.</p>
+      <button type="submit">Restablecer</button>
+    </form>
+  </details>
+  {% endif %}
+</li>
+{% endfor %}
+</ul>
+
+<h2>Crear usuario</h2>
+<form class="fields" action="/settings/users" method="post">
+  <label class="field">Nombre de usuario
+    <input type="text" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" required></label>
+  <label class="field">Contraseña
+    <input type="password" name="password" autocomplete="new-password" required></label>
+  <label class="field">Repetí la contraseña
+    <input type="password" name="repeat" autocomplete="new-password" required></label>
+  <label class="check"><input type="checkbox" name="admin" value="true"> Admin: puede escanear y administrar usuarios</label>
+  <button type="submit">Crear usuario</button>
+</form>
+{% endblock %}

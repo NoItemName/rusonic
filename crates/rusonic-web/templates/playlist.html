@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ name }} <span class="muted">· {{ owner }}{% if public %} · pública{% endif %}</span></h1>
+{% if editable || !tracks.is_empty() %}
+<div class="actions">
+  {% if !tracks.is_empty() %}
+  <button type="button" data-action="play-all">▶ Reproducir todo</button>
+  {% endif %}
+  {% if editable %}
+  <form class="inline-form" action="/playlist/{{ id }}/delete" method="post"
+        hx-confirm="¿Borrar {{ name }}?">
+    <button type="submit">Borrar playlist</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% if editable %}
+<details class="edit">
+  <summary>Cambiar nombre o privacidad</summary>
+  <form class="actions" action="/playlist/{{ id }}/edit" method="post" hx-replace-url="true">
+    <span class="inline-form"><input type="text" name="name" value="{{ name }}" aria-label="Nombre de la playlist" required></span>
+    <label><input type="checkbox" name="public" value="true"{% if public %} checked{% endif %}> Pública: la ven todos los usuarios</label>
+    <button type="submit">Guardar</button>
+  </form>
+</details>
+{% endif %}
+{% if tracks.is_empty() %}
+<p class="muted">
+  {% if missing == 0 %}Esta playlist está vacía.{% else %}No hay pistas para mostrar.{% endif %}
+  {% if editable %}Para agregar pistas, usá el botón + de cualquier lista (álbum, búsqueda, favoritas u otra playlist) o «Agregar a playlist» en un álbum.{% endif %}
+</p>
+{% else %}
+<table>
+  <thead>
+    <tr><th>#</th><th>Título</th><th>Artista</th><th>Álbum</th><th>Duración</th><th>★</th><th>Rating</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for track in tracks %}
+    {% include "track_row.html" %}
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if missing > 0 %}
+<p class="muted">{{ missing }} pista{% if missing != 1 %}s{% endif %} de esta playlist ya no está{% if missing != 1 %}n{% endif %} en la biblioteca.</p>
+{% endif %}
+{% endblock %}

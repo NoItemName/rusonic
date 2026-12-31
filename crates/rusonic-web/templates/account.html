@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "account_style.html" %}
+<style>
+@layer components {
+  .app-key {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-block: 0.6rem;
+    padding: 0.6rem 0.9rem;
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+}
+</style>
+<h1>Tu cuenta</h1>
+{% if let Some(done) = done %}<p class="done" role="status">{{ done }}</p>{% endif %}
+
+<section>
+<h2>Clave para apps</h2>
+<p class="muted">
+  Es una contraseña aparte para las apps de música del celular o la compu.
+  Algunas solo funcionan con ella. No sirve para entrar a esta página, y si
+  perdés un dispositivo la revocás sin cambiar tu contraseña.
+</p>
+{% if let Some(key) = new_key %}
+<p>Copiala ahora: no se vuelve a mostrar.</p>
+<code class="app-key" id="app-key">{{ key }}</code>
+<p>En la app, poné <code>{{ page.user.username }}</code> como usuario y la clave como contraseña.</p>
+<script>
+// Al salir del sitio el navegador puede conservar la página para "atrás".
+addEventListener('pagehide', () => document.getElementById('app-key')?.remove(), { once: true });
+</script>
+{% else if has_key %}
+<p>Tenés una clave activa. Por seguridad no se muestra; si la perdiste, generá otra.</p>
+{% endif %}
+<div class="actions">
+  <form action="/settings/account/key" method="post"{% if has_key %} hx-confirm="La clave actual deja de funcionar y vas a tener que cargar la nueva en tus apps. ¿Seguir?"{% endif %}>
+    <button type="submit">{% if has_key %}Generar otra clave{% else %}Generar clave{% endif %}</button>
+  </form>
+  {% if has_key %}
+  <form action="/settings/account/key/revoke" method="post" hx-confirm="Las apps que usan esta clave no van a poder entrar. ¿Revocarla?">
+    <button type="submit">Revocar clave</button>
+  </form>
+  {% endif %}
+</div>
+</section>
+
+<section>
+<h2>Cambiar contraseña</h2>
+<p class="muted">Se cierran tus otras sesiones. La clave para apps sigue funcionando.</p>
+<form class="fields" action="/settings/account/password" method="post">
+  {# Para que el gestor de contraseñas sepa qué cuenta actualizar. #}
+  <input type="text" autocomplete="username" value="{{ page.user.username }}" readonly hidden>
+  <label class="field">Contraseña actual
+    <input type="password" name="current" autocomplete="current-password" required></label>
+  <label class="field">Contraseña nueva
+    <input type="password" name="password" autocomplete="new-password" required></label>
+  <label class="field">Repetí la contraseña nueva
+    <input type="password" name="repeat" autocomplete="new-password" required></label>
+  <button type="submit">Cambiar contraseña</button>
+</form>
+</section>
+{% endblock %}

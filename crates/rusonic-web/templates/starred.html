@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Favoritas</h1>
+{% include "folders.html" %}
+{% if tracks.is_empty() %}
+<p class="muted">{% if folders.root.is_some() %}No hay favoritas en esta carpeta.{% else %}No marcaste ninguna pista todavía. Usá la ★ en cualquier lista.{% endif %}</p>
+{% else %}
+<div class="actions">
+  <button type="button" data-action="play-all">▶ Reproducir todo</button>
+</div>
+<table>
+  <thead>
+    <tr><th>#</th><th>Título</th><th>Artista</th><th>Álbum</th><th>Duración</th><th>★</th><th>Rating</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for track in tracks %}
+    {% include "track_row.html" %}
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

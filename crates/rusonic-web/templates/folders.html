@@ -1,0 +1,12 @@
+{# Filtro por carpeta: links, así funcionan sin JS y con atrás/adelante. El id
+   de cada uno hace que htmx le devuelva el foco después de navegar. #}
+{% if !folders.options.is_empty() %}
+<div class="folders" role="group" aria-label="Carpeta de música">
+  {% for folder in folders.options %}
+  <a id="folder-{{ folder.id }}" href="{{ folder.href }}"{% if folder.current %} aria-current="true"{% endif %}>{{ folder.name }}</a>
+  {% endfor %}
+</div>
+{% if folders.unknown %}
+<p class="muted">La carpeta pedida no existe: se muestran todas.</p>
+{% endif %}
+{% endif %}

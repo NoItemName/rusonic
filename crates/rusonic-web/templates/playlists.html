@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Playlists</h1>
+<form class="inline-form" action="/playlists" method="post">
+  <input type="text" name="name" placeholder="Nombre de la playlist" required>
+  <button type="submit">Crear</button>
+</form>
+{% if playlists.is_empty() %}
+<p class="muted">No hay playlists todavía.</p>
+{% else %}
+<table>
+  <thead>
+    <tr><th>Nombre</th><th>Dueño</th><th>Pistas</th><th>Duración</th><th>Privacidad</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for pl in playlists %}
+    <tr>
+      <td><a href="/playlist/{{ pl.id }}">{{ pl.name }}</a></td>
+      <td>{{ pl.owner }}</td>
+      <td>{{ pl.song_count }}</td>
+      <td>{{ pl.duration }}</td>
+      <td>{% if pl.public %}Pública{% else %}Privada{% endif %}</td>
+      <td>
+        {% if pl.editable %}
+        <form class="inline-form" action="/playlist/{{ pl.id }}/delete" method="post"
+              hx-confirm="¿Borrar {{ pl.name }}?">
+          <button type="submit">Borrar</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

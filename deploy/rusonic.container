@@ -1,0 +1,48 @@
+# rusonic: quadlet podman (systemd) para desplegar en un host.
+#
+# Este archivo es un TEMPLATE. Copialo a:
+#   ~/.config/containers/systemd/rusonic.container
+#
+# Y activa el servicio:
+#   systemctl daemon-reload
+#   systemctl enable --now rusonic.service
+#
+# NO-Root: se ejecuta con podman rootless (el usuario del host). Dentro del
+# contenedor se usa --user 0:0: en rootless el uid 0 del contenedor se mapea
+# 1:1 al usuario que lo invoca (ej. media=1010 en dhost), por lo que el contenedor
+# puede escribir los bind mounts sin tocar el root real del host.
+#
+# OJO: --user 1010:1010 (el uid del build-arg) NO puede escribir los mounts,
+# porque en rootless el uid 1010 del contenedor se mapea a 10000+1010-1=11009 en
+# el host (no al usuario). Y --userns=keep-id está roto en algunos hosts
+# (crun: Permission denied en storage). Por eso --user 0:0 es lo que funciona.
+#
+# Ajusta los montos (Volume=...) y el puerto (PublishPort=...) a tu host.
+# La contraseña del admin inicial va en RUSONIC_ADMIN_PASSWORD.
+
+[Unit]
+Description=Rusonic-rs container (podman)
+Wants=podman-user-wait-network-online.service
+After=podman-user-wait-network-online.service
+
+[Container]
+Image=localhost/rusonic:latest
+# --user 0:0 en rootless: uid 0 del contenedor = usuario que invoca (media=1010
+# en dhost). Permite escribir los bind mounts sin root real del host.
+PodmanArgs=--user 0:0
+Volume=/mnt/mediumstorage/media/Music:/var/music:ro
+Volume=/mnt/general/users/fguida/Music:/var/users/fguida:ro
+Volume=/mnt/general/users/gaby/Music:/var/users/gaby:ro
+Volume=/home/media/rusonic-data:/var/lib/rusonic
+PublishPort=49260:49260
+# Múltiples raíces separadas por `:` (mismo layout que el reference).
+Environment=RUSONIC_MUSIC_DIR=/var/music:/var/users/fguida:/var/users/gaby
+# Contraseña del usuario admin por defecto (se crea si no hay usuarios).
+# IMPORTANTE: cámbialo por una contraseña fuerte antes de exponer.
+Environment=RUSONIC_ADMIN_PASSWORD=changeme
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target default.target

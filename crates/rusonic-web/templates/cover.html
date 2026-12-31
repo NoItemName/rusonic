@@ -1,0 +1,6 @@
+{# Portada de la pista `cover`. Si no hay imagen se quita y queda el marcador
+   del fondo. onerror va en línea porque la imagen puede fallar antes de que
+   cargue el script de la página. El navegador elige la miniatura según el
+   ancho real ("auto") y la densidad de la pantalla; lo demás de `sizes` es
+   para los que no entienden "auto". #}
+<span class="cover">{% if !cover.is_empty() %}{% let path = cover | urlencode %}<img sizes="auto, (max-width: 40rem) 40vw, 14rem" srcset="/cover?size=160&amp;path={{ path }} 160w, /cover?size=256&amp;path={{ path }} 256w, /cover?size=512&amp;path={{ path }} 512w" src="/cover?size=256&amp;path={{ path }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}</span>

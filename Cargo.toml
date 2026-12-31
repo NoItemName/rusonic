@@ -1,0 +1,52 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rusonic-core",
+    "crates/rusonic-db",
+    "crates/rusonic-scanner",
+    "crates/rusonic-transcode",
+    "crates/rusonic-subsonic",
+    "crates/rusonic-web",
+    "crates/rusonic-server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+rusonic-core = { path = "crates/rusonic-core" }
+rusonic-db = { path = "crates/rusonic-db" }
+rusonic-scanner = { path = "crates/rusonic-scanner" }
+rusonic-transcode = { path = "crates/rusonic-transcode" }
+rusonic-subsonic = { path = "crates/rusonic-subsonic" }
+rusonic-web = { path = "crates/rusonic-web" }
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio",
+    "sqlite",
+    "migrate",
+    "macros",
+] }
+lofty = "0.26"
+image = { version = "0.25", default-features = false, features = [
+    "jpeg",
+    "png",
+    "webp",
+    "gif",
+] }
+walkdir = "2"
+tower = "0.5"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hex = "0.4"
+md-5 = "0.10"
+bcrypt = "0.19"
+form_urlencoded = "1"
+percent-encoding = "2"
+askama = "0.16"
+rand = "0.8"

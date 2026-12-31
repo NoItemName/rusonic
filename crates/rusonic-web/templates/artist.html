@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ artist }}</h1>
+{% include "folders.html" %}
+{% if albums.is_empty() %}
+<p class="muted">{% if folders.root.is_some() %}Sin álbumes en esta carpeta.{% else %}Sin álbumes.{% endif %}</p>
+{% else %}
+<div class="card-grid">
+  {% for album in albums %}
+  <div class="card">
+    <a href="/album/{{ artist | urlencode_strict }}/{{ album.name | urlencode_strict }}{{ folders.query }}">{% let cover = &album.cover %}{% include "cover.html" %}{{ album.name }}</a>
+    <div class="meta">
+      {% if !album.year.is_empty() %}{{ album.year }} · {% endif %}{{ album.songs }} pista{% if album.songs != 1 %}s{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

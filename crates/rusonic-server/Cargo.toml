@@ -1,0 +1,30 @@
+[package]
+name = "rusonic-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rusonic-server"
+path = "src/main.rs"
+
+[lib]
+name = "rusonic_server"
+path = "src/lib.rs"
+
+[dependencies]
+rusonic-core.workspace = true
+rusonic-db.workspace = true
+rusonic-scanner.workspace = true
+rusonic-transcode.workspace = true
+rusonic-subsonic.workspace = true
+rusonic-web.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tower.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

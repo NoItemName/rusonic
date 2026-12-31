@@ -1,0 +1,37 @@
+{# En una playlist propia, hx-vals manda la entrada con la estrella y el
+   rating para que la fila que vuelve conserve el botón de quitar. #}
+<tr data-path="{{ track.path }}" data-title="{{ track.title }}" data-artist="{{ track.artist }}" data-album="{{ track.album }}" data-rating="{{ track.rating }}"{% if let Some(entry) = track.entry %} hx-vals='{"playlist":{{ entry.playlist }},"position":{{ entry.position }}}'{% endif %}>
+  <td>{{ track.track }}</td>
+  <td>{{ track.title }}</td>
+  <td>{{ track.artist }}</td>
+  <td>{{ track.album }}</td>
+  <td>{{ track.duration }}</td>
+  <td>
+    <form class="inline-form" hx-post="/track/star" hx-target="closest tr" hx-swap="outerHTML">
+      <input type="hidden" name="path" value="{{ track.path }}">
+      <button type="submit" class="star {% if track.starred %}on{% endif %}" title="{% if track.starred %}Quitar estrella{% else %}Marcar favorita{% endif %}">★</button>
+    </form>
+  </td>
+  <td>
+    {% for n in 1..=5 %}
+    <form class="inline-form" hx-post="/track/rate" hx-target="closest tr" hx-swap="outerHTML">
+      <input type="hidden" name="path" value="{{ track.path }}">
+      <input type="hidden" name="rating" value="{{ n }}">
+      <button type="submit" class="rate {% if track.rating >= n as u8 %}on{% endif %}" title="{{ n }} estrellas">★</button>
+    </form>
+    {% endfor %}
+  </td>
+  <td>
+    <div class="row-actions">
+      <button type="button" data-action="play" aria-label="Reproducir {{ track.title }}">▶</button>
+      <button type="button" data-add="track" title="Agregar a una playlist" aria-label="Agregar {{ track.title }} a una playlist">+</button>
+      {% if let Some(entry) = track.entry %}
+      <form class="remove" hx-post="/playlist/{{ entry.playlist }}/tracks/remove" hx-target="#main" hx-select="#main" hx-swap="outerHTML ignoreTitle:true" hx-disabled-elt="#main form.remove button">
+        <input type="hidden" name="position" value="{{ entry.position }}">
+        <input type="hidden" name="path" value="{{ track.path }}">
+        <button type="submit" title="Quitar de la playlist" aria-label="Quitar {{ track.title }} de la playlist">✕</button>
+      </form>
+      {% endif %}
+    </div>
+  </td>
+</tr>

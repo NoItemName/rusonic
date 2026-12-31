@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="with-cover">{% include "cover.html" %}<span>{{ album }} <span class="muted">· <a href="/artist/{{ artist | urlencode_strict }}{{ folders.query }}">{{ artist }}</a>{% if !year.is_empty() %} · {{ year }}{% endif %}</span></span></h1>
+<div class="actions">
+  <button type="button" data-action="play-all">▶ Reproducir todo</button>
+  {% if !tracks.is_empty() %}<button type="button" data-add="all">+ Agregar a playlist</button>{% endif %}
+</div>
+{% if tracks.is_empty() %}
+<p class="muted">Sin pistas.</p>
+{% else %}
+<table>
+  <thead>
+    <tr><th>#</th><th>Título</th><th>Artista</th><th>Álbum</th><th>Duración</th><th>★</th><th>Rating</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for track in tracks %}
+    {% include "track_row.html" %}
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

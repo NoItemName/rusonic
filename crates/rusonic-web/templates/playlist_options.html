@@ -1,0 +1,10 @@
+{% if playlists.is_empty() %}
+<p class="muted">Todavía no tenés playlists. Creá una acá abajo.</p>
+{% else %}
+<ul hx-include="#add-paths" hx-swap="none" hx-disabled-elt="#add-dialog .add">
+  {% for pl in playlists %}
+  <li><button type="button" class="add" hx-post="/playlist/{{ pl.id }}/tracks">{{ pl.name }}
+    <span class="muted">· {{ pl.song_count }} pista{% if pl.song_count != 1 %}s{% endif %}</span></button></li>
+  {% endfor %}
+</ul>
+{% endif %}

@@ -1,0 +1,20 @@
+{# Estilos de las páginas de cuenta y usuarios. #}
+<style>
+@layer components {
+  /* Lugar para llegar al último botón con un error sobre el reproductor. */
+  main { padding-bottom: 11rem; }
+  main h2 { margin-top: 1.8rem; font-size: 1.1rem; }
+  .fields { display: grid; gap: 0.8rem; justify-items: start; margin-block: 0.9rem; }
+  .fields .field { display: grid; gap: 0.3rem; width: min(22rem, 100%); }
+  .fields .check { display: inline-flex; gap: 0.5rem; align-items: center; }
+  .fields .check input { accent-color: var(--accent); }
+  .fields .field input {
+    width: 100%;
+    padding: 0.45rem 0.8rem;
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+  .done { padding-left: 0.8rem; border-left: 3px solid var(--accent-2); }
+}
+</style>

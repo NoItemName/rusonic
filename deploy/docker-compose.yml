@@ -1,0 +1,42 @@
+# rusonic: docker compose (template).
+#
+# Uso:
+#   docker compose up -d
+#
+# El contenedor corre como el usuario `rusonic` (uid ${UID}, default 1000),
+# nunca como root. Ajusta los montos y el puerto a tu host.
+#
+# Para un host donde el uid del usuario no es 1000, sube `UID` al build:
+#   docker compose build --build-arg UID=1010
+#
+# La contraseña del admin inicial va en RUSONIC_ADMIN_PASSWORD.
+#
+# Ojo: con docker (no rootless/podman) los bind mounts deben ser escritos por
+# el uid del contenedor, o SQLite falla con "unable to open database file".
+
+services:
+  rusonic:
+    build:
+      # La raíz del repo: ahí están el Containerfile y el código.
+      context: ..
+      dockerfile: Containerfile
+      args:
+        # uid del usuario del host (default 1000)
+        UID: "1000"
+    image: localhost/rusonic:latest
+    container_name: rusonic
+    # Usuario del contenedor (no root).
+    user: "rusonic"
+    ports:
+      - "49260:49260"
+    volumes:
+      # Música (solo lectura)
+      - /ruta/a/musica:/var/music:ro
+      # Datos (DB + transcode): debe ser escribible por el uid del contenedor
+      - /ruta/a/datos:/var/lib/rusonic
+    environment:
+      RUSONIC_LISTEN: 0.0.0.0:49260
+      RUSONIC_MUSIC_DIR: /var/music
+      # Contraseña del usuario admin por defecto (cámbiala por una fuerte).
+      RUSONIC_ADMIN_PASSWORD: changeme
+    restart: on-failure

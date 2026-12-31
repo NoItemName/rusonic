@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Ajustes</h1>
+<h2 style="font-size:1.1rem">Usuario</h2>
+<p>{{ page.user.username }}{% if page.user.admin %} (admin){% endif %}</p>
+<p><a href="/settings/account">Contraseña y clave para apps</a></p>
+{% if page.user.admin %}<p><a href="/settings/users">Administrar usuarios</a></p>{% endif %}
+
+{# La calidad se recuerda en el navegador, no en el servidor: el script del
+   reproductor (base.html) completa la selección y #quality-now. #}
+<h2 style="font-size:1.1rem">Calidad de audio</h2>
+<div class="actions">
+  <label for="quality">En este navegador</label>
+  <select id="quality" aria-describedby="quality-help quality-now" autocomplete="off">
+    <option value="original">Original</option>
+    <option value="saver">Ahorro de datos</option>
+    <option value="auto">Automática</option>
+  </select>
+</div>
+<p id="quality-help" class="muted">Ahorro convierte a Opus de 96 kbps lo que pese más; la primera vez tarda unos segundos en empezar. Automática lo usa solo con datos móviles, conexión lenta o ahorro de datos activado.</p>
+<p id="quality-now" class="muted" role="status"></p>
+
+{# Mientras hay un escaneo, la sección se reemplaza sola con su versión
+   actual; la que llega al terminar ya no trae hx-trigger y corta el ciclo.
+   hx-replace-url saca el ?scan=started de la barra de direcciones. #}
+<section id="library"{% if scan.running %} hx-get="/settings" hx-trigger="every 1s" hx-select="#library" hx-swap="outerHTML" hx-replace-url="true"{% endif %}>
+<h2 style="font-size:1.1rem">Biblioteca</h2>
+<p>{{ songs }} pista{% if songs != 1 %}s{% endif %} escaneada{% if songs != 1 %}s{% endif %}.</p>
+
+<h2 style="font-size:1.1rem">Escaneo</h2>
+{% if scan.running %}
+<p>Escaneo en curso…</p>
+{% else %}
+<p>
+  Último escaneo:
+  {% match scan.finished_at %}
+    {% when Some with (t) %}{{ t }}
+    {% when None %}nunca
+  {% endmatch %}
+</p>
+{% endif %}
+<p>{{ scan.files }} archivo{% if scan.files != 1 %}s{% endif %} visto{% if scan.files != 1 %}s{% endif %},
+   {{ scan.errors }} error{% if scan.errors != 1 %}es{% endif %}.</p>
+{% match scan.message %}
+  {% when Some with (msg) %}<p class="error">Aviso: {{ msg }}</p>
+  {% when None %}
+{% endmatch %}
+{% if page.user.admin %}
+<form class="actions" action="/settings/scan" method="post">
+  <button type="submit"{% if scan.running %} disabled style="opacity:.5;cursor:not-allowed"{% endif %}>Escanear ahora</button>
+</form>
+{% endif %}
+</section>
+{% endblock %}
