@@ -54,6 +54,29 @@ fn config_from_env_reads_defaults_and_env_vars() {
     );
     unsafe { std::env::remove_var("RUSONIC_DB") };
     unsafe { std::env::remove_var("RUSONIC_MUSIC_DIR") };
+
+    // RUSONIC_DB_DIR: la DB vive en <dir>/rusonic.db.
+    unsafe { std::env::set_var("RUSONIC_DB_DIR", "/var/lib/rusonic-data") };
+    let c = Config::from_env();
+    assert_eq!(c.db_path, PathBuf::from("/var/lib/rusonic-data/rusonic.db"));
+
+    // Un directorio vacío se ignora: cae al default.
+    unsafe { std::env::set_var("RUSONIC_DB_DIR", "") };
+    let c = Config::from_env();
+    assert!(c.db_path.ends_with("rusonic.db"));
+    assert!(
+        !c.db_path.starts_with("/var/lib/rusonic-data"),
+        "got: {}",
+        c.db_path.display()
+    );
+
+    // RUSONIC_DB gana sobre el directorio.
+    unsafe { std::env::set_var("RUSONIC_DB", "/tmp/rusonic-dir-test.db") };
+    let c = Config::from_env();
+    assert_eq!(c.db_path, PathBuf::from("/tmp/rusonic-dir-test.db"));
+
+    unsafe { std::env::remove_var("RUSONIC_DB") };
+    unsafe { std::env::remove_var("RUSONIC_DB_DIR") };
 }
 
 #[tokio::test]

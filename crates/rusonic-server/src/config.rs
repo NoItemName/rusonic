@@ -18,7 +18,13 @@ pub struct Config {
 }
 
 impl Config {
-    /// Desde variables de entorno `RUSONIC_DB` y `RUSONIC_MUSIC_DIR`.
+    /// Desde variables de entorno `RUSONIC_DB`, `RUSONIC_DB_DIR` y
+    /// `RUSONIC_MUSIC_DIR`.
+    ///
+    /// La DB se resuelve así, con esta prioridad:
+    /// 1. `RUSONIC_DB`: ruta completa del archivo.
+    /// 2. `RUSONIC_DB_DIR`: directorio; la DB vive en `<dir>/rusonic.db`.
+    /// 3. Default: `~/.local/share/rusonic/rusonic.db`.
     pub fn from_env() -> Self {
         let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
         let music_dirs = match std::env::var("RUSONIC_MUSIC_DIR") {
@@ -29,10 +35,15 @@ impl Config {
                 .collect(),
             _ => vec![PathBuf::from(&home).join("Music")],
         };
+        let db_path = match std::env::var("RUSONIC_DB") {
+            Ok(file) => PathBuf::from(file),
+            Err(_) => match std::env::var("RUSONIC_DB_DIR") {
+                Ok(dir) if !dir.is_empty() => PathBuf::from(dir).join("rusonic.db"),
+                _ => PathBuf::from(&home).join(".local/share/rusonic/rusonic.db"),
+            },
+        };
         Self {
-            db_path: std::env::var("RUSONIC_DB")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| PathBuf::from(&home).join(".local/share/rusonic/rusonic.db")),
+            db_path,
             music_dirs,
             admin_password: std::env::var("RUSONIC_ADMIN_PASSWORD")
                 .unwrap_or_else(|_| "admin".into()),
