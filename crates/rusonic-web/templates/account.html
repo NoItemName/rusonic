@@ -1,20 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-{% include "account_style.html" %}
-<style>
-@layer components {
-  .app-key {
-    display: block;
-    width: fit-content;
-    max-width: 100%;
-    margin-block: 0.6rem;
-    padding: 0.6rem 0.9rem;
-    font-size: 1.05rem;
-    overflow-wrap: anywhere;
-    user-select: all;
-  }
-}
-</style>
+<link rel="stylesheet" href="/assets/account.css">
 <h1>Tu cuenta</h1>
 {% if let Some(done) = done %}<p class="done" role="status">{{ done }}</p>{% endif %}
 

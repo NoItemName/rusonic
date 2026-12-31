@@ -109,10 +109,14 @@ async fn player_and_scripts_stay_outside_the_swapped_main() {
         let (main, after) = split_main(&body);
         assert!(!main.contains("<audio") && !main.contains("<script"));
         assert!(after.contains("<audio id=\"player\""), "{uri}");
-        // Los scripts de la shell son assets externos (el inline del diálogo
-        // de agregar sigue siendo parte de la fase opcional).
+        // Los scripts de la shell son assets externos, incluido el del diálogo
+        // de agregar (fase opcional del plan, ya hecha).
         assert!(
             after.contains("<script src=\"/assets/nav.js\" defer>"),
+            "{uri}"
+        );
+        assert!(
+            after.contains("<script src=\"/assets/add_dialog.js\" defer>"),
             "{uri}"
         );
         assert!(
@@ -124,15 +128,80 @@ async fn player_and_scripts_stay_outside_the_swapped_main() {
 
 #[tokio::test]
 async fn base_html_has_no_inline_style() {
-    // El `<style>` de la shell se movió a /assets/app.css y los scripts a
-    // /assets/nav.js + /assets/player.js (module). El único `<script>` inline
-    // que queda es el del diálogo de agregar (fase opcional del plan).
-    let body = Ui::new().await.page("/artists").await;
-    assert!(!body.contains("<style"), "got: {body}");
+    // El `<style>` de la shell se movió a /assets/app.css, el del diálogo de
+    // agregar a /assets/add_dialog.js y los scripts a /assets/nav.js +
+    // /assets/player.js (module): no queda nada inline en las páginas.
+    let ui = Ui::new().await;
+    for uri in ["/artists", "/settings/account", "/settings/users"] {
+        let body = match uri {
+            "/settings/users" => {
+                // La lista de usuarios es solo para admins.
+                ui.db
+                    .create_user("root", "secreto", None, true)
+                    .await
+                    .unwrap();
+                let cookie = {
+                    let res = ui
+                        .app
+                        .clone()
+                        .oneshot(
+                            Request::post("/login")
+                                .header("content-type", "application/x-www-form-urlencoded")
+                                .body(Body::from("username=root&password=secreto"))
+                                .unwrap(),
+                        )
+                        .await
+                        .unwrap();
+                    let cookie = res.headers()["set-cookie"].to_str().unwrap().to_string();
+                    cookie.split(';').next().unwrap().to_string()
+                };
+                let res = ui
+                    .app
+                    .clone()
+                    .oneshot(
+                        Request::get(uri)
+                            .header("cookie", &cookie)
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(res.status(), StatusCode::OK, "{uri}");
+                html(res).await
+            }
+            _ => ui.page(uri).await,
+        };
+        assert!(!body.contains("<style"), "{uri}: got: {body}");
+        assert!(!body.contains("<script>"), "{uri}: got: {body}");
+    }
+
+    let body = ui.page("/artists").await;
     assert!(body.contains("<script src=\"/assets/nav.js\" defer>"));
+    assert!(body.contains("<script src=\"/assets/add_dialog.js\" defer>"));
     assert!(body.contains("<script type=\"module\" src=\"/assets/player.js\">"));
     // htmx se carga con defer, antes que nav.js (mismo orden de documento).
     assert!(body.contains("<script src=\"/assets/htmx.min.js\" defer></script>"));
+}
+
+#[tokio::test]
+async fn login_page_has_no_inline_style() {
+    // El CSS del login vive en /assets/login.css, servido sin sesión.
+    let res = router(WebState::new(Db::open_in_memory().await.unwrap()))
+        .oneshot(
+            Request::builder()
+                .uri("/login")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = html(res).await;
+    assert!(
+        body.contains("<link rel=\"stylesheet\" href=\"/assets/login.css\">"),
+        "got: {body}"
+    );
+    assert!(!body.contains("<style"), "got: {body}");
 }
 
 #[tokio::test]

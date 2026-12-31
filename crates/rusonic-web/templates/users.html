@@ -1,14 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-{% include "account_style.html" %}
-<style>
-@layer components {
-  .users { padding: 0; list-style: none; }
-  .users > li { padding-block: 0.9rem; border-bottom: 1px solid var(--line); }
-  .users p { overflow-wrap: anywhere; }
-  .users .actions { margin-block: 0.6rem; }
-}
-</style>
+<link rel="stylesheet" href="/assets/account.css">
 <h1>Usuarios</h1>
 {% if let Some(done) = done %}<p class="done" role="status">{{ done }}</p>{% endif %}
 
