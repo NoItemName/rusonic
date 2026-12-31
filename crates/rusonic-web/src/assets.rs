@@ -12,6 +12,7 @@ const NAV_JS: &str = include_str!("../assets/nav.js");
 const PLAYER_JS: &str = include_str!("../assets/player.js");
 const PLAYER_CORE_JS: &str = include_str!("../assets/player-core.js");
 const ADD_DIALOG_JS: &str = include_str!("../assets/add_dialog.js");
+const ACCOUNT_JS: &str = include_str!("../assets/account.js");
 
 /// `GET /assets/app.css`: los estilos de la shell (antes inline en base.html).
 /// Cacheable con revalidación por ETag; al vencer el max-age el navegador la
@@ -55,6 +56,12 @@ pub(crate) async fn player_core_js(headers: HeaderMap) -> Response {
 /// que se carga antes (classic + defer garantiza el orden).
 pub(crate) async fn add_dialog_js(headers: HeaderMap) -> Response {
     cached_js(&headers, ADD_DIALOG_JS).await
+}
+
+/// `GET /assets/account.js`: borra la clave recién generada del DOM al salir
+/// (antes inline en account.html).
+pub(crate) async fn account_js(headers: HeaderMap) -> Response {
+    cached_js(&headers, ACCOUNT_JS).await
 }
 
 /// Una hoja CSS con ETag/304 y Cache-Control. `body` viene de `include_str!`,

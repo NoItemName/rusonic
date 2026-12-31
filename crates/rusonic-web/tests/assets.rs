@@ -150,6 +150,11 @@ async fn add_dialog_js_is_served() {
 }
 
 #[tokio::test]
+async fn account_js_is_served() {
+    js_asset("/assets/account.js", "addEventListener('pagehide'").await;
+}
+
+#[tokio::test]
 async fn account_css_is_served() {
     let ui = Ui::new().await;
     let res = ui.send(Request::get("/assets/account.css")).await;

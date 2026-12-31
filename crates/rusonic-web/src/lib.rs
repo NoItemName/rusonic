@@ -178,6 +178,7 @@ pub fn router(state: WebState) -> Router {
         )
         .route("/assets/account.css", get(assets::account_css))
         .route("/assets/add_dialog.js", get(assets::add_dialog_js))
+        .route("/assets/account.js", get(assets::account_js))
         .route("/assets/app.css", get(assets::app_css))
         .route("/assets/nav.js", get(assets::nav_js))
         .route("/assets/player.js", get(assets::player_js))

@@ -164,7 +164,15 @@ async fn app_key_is_shown_once_and_never_cached() {
     assert_eq!(res.headers()["hx-replace-url"], "/settings/account");
     let first = ui.key_of("ana").await.unwrap();
     assert_eq!(first.len(), 32);
-    assert!(body_of(res).await.contains(&first));
+    let shown = body_of(res).await;
+    assert!(shown.contains(&first));
+    // La clave no queda en el DOM si el navegador conserva la página: el
+    // borrado vive en /assets/account.js, no inline.
+    assert!(
+        shown.contains("<script src=\"/assets/account.js\" defer>"),
+        "{shown}"
+    );
+    assert!(!shown.contains("<script>"), "{shown}");
 
     let page = ui.page(&ana, "/settings/account").await;
     assert!(!page.contains(&first), "{page}");

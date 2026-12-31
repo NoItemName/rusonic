@@ -15,10 +15,7 @@
 <p>Copiala ahora: no se vuelve a mostrar.</p>
 <code class="app-key" id="app-key">{{ key }}</code>
 <p>En la app, poné <code>{{ page.user.username }}</code> como usuario y la clave como contraseña.</p>
-<script>
-// Al salir del sitio el navegador puede conservar la página para "atrás".
-addEventListener('pagehide', () => document.getElementById('app-key')?.remove(), { once: true });
-</script>
+<script src="/assets/account.js" defer></script>
 {% else if has_key %}
 <p>Tenés una clave activa. Por seguridad no se muestra; si la perdiste, generá otra.</p>
 {% endif %}
