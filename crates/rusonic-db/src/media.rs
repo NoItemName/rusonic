@@ -67,7 +67,7 @@ impl Db {
                 "INSERT INTO media_file
                     (path, title, artist, album, album_artist, track, disc,
                      year, genre, duration_ms, size, mtime, format, root,
-                     container, start_ms)
+                     physical_path, start_ms)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(path) DO UPDATE SET
                     root = excluded.root,
@@ -83,7 +83,7 @@ impl Db {
                     size = excluded.size,
                     mtime = excluded.mtime,
                     format = excluded.format,
-                    container = excluded.container,
+                    physical_path = excluded.physical_path,
                     start_ms = excluded.start_ms",
             )
             .bind(&file.path)
@@ -106,7 +106,7 @@ impl Db {
             .bind(file.mtime)
             .bind(&file.format)
             .bind(&file.root)
-            .bind(&file.container)
+            .bind(&file.physical_path)
             .bind(file.start_ms.map(i64::try_from).transpose().ok().flatten())
             .execute(&mut *tx)
             .await
@@ -267,7 +267,7 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         }
     }

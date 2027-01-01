@@ -111,7 +111,7 @@ pub(crate) fn media_row(r: &sqlx::sqlite::SqliteRow) -> Result<MediaFile, CoreEr
             .map_err(|e| CoreError::Db(format!("media_row: {e}")))?,
         format: media_col(r, "format")?,
         root: media_col(r, "root")?,
-        container: r.try_get("container").unwrap_or_default(),
+        physical_path: r.try_get("physical_path").unwrap_or_default(),
         start_ms: r
             .try_get::<Option<i64>, _>("start_ms")
             .unwrap_or_default()

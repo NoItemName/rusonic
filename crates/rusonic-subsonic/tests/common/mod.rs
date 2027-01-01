@@ -75,7 +75,7 @@ pub async fn browse_state(name: &str) -> SubsonicState {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         },
         MediaFile {
@@ -93,7 +93,7 @@ pub async fn browse_state(name: &str) -> SubsonicState {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         },
         MediaFile {
@@ -111,7 +111,7 @@ pub async fn browse_state(name: &str) -> SubsonicState {
             mtime: 1_700_000_000,
             format: "flac".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         },
     ];
@@ -137,7 +137,7 @@ pub async fn weird_state(name: &str) -> SubsonicState {
         mtime: 1_700_000_000,
         format: "mp3".into(),
         root: "/m".into(),
-        container: None,
+        physical_path: None,
         start_ms: None,
     };
     st.db.upsert_media_file(&mf).await.unwrap();
@@ -167,7 +167,7 @@ pub fn media_at(path: &Path) -> MediaFile {
         mtime: 1_700_000_000,
         format: "mp3".into(),
         root: "/m".into(),
-        container: None,
+        physical_path: None,
         start_ms: None,
     }
 }

@@ -275,7 +275,7 @@ mod tests {
                 mtime: 0,
                 format: "wav".into(),
                 root: String::new(),
-                container: None,
+                physical_path: None,
                 start_ms: None,
             })
             .await

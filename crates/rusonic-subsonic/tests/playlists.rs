@@ -37,7 +37,7 @@ async fn state() -> SubsonicState {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         })
         .await

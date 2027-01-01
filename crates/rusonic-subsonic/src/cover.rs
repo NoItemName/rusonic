@@ -46,7 +46,10 @@ pub async fn get_cover_art(
 async fn find_track(state: &SubsonicState, user: &User, id: &str) -> Option<String> {
     let scope = scope_for(state, user).await.ok()?;
     let disk = |song: &rusonic_core::MediaFile| {
-        song.container.as_deref().unwrap_or(&song.path).to_string()
+        song.physical_path
+            .as_deref()
+            .unwrap_or(&song.path)
+            .to_string()
     };
     let Some((artist, name)) = crate::album_id::decode(id) else {
         let song = state.db.song_by_path(id).await.ok()??;

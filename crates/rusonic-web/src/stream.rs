@@ -221,7 +221,7 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         })
         .await
@@ -345,7 +345,7 @@ mod tests {
         );
     }
 
-    /// Biblioteca de prueba: la versión liviana de la pista es su `container`
+    /// Biblioteca de prueba: la versión liviana de la pista es su `physical_path`
     /// con extensión `.light` (solo pistas virtuales).
     struct CueLight;
 
@@ -354,7 +354,7 @@ mod tests {
 
         fn light_audio<'a>(&'a self, track: &'a MediaFile) -> AudioFuture<'a> {
             let light = track
-                .container
+                .physical_path
                 .as_deref()
                 .unwrap_or(&track.path)
                 .to_string()
@@ -386,7 +386,7 @@ mod tests {
             mtime: 0,
             format: "flac".into(),
             root: String::new(),
-            container: Some(dir.join("t.flac").to_string_lossy().into_owned()),
+            physical_path: Some(dir.join("t.flac").to_string_lossy().into_owned()),
             start_ms: Some(5000),
         })
         .await

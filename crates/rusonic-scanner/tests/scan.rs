@@ -40,7 +40,7 @@ fn row(path: impl AsRef<Path>, root: impl AsRef<str>) -> MediaFile {
         mtime: 1,
         format: "mp3".into(),
         root: root.as_ref().into(),
-        container: None,
+        physical_path: None,
         start_ms: None,
     }
 }
@@ -487,7 +487,7 @@ async fn scan_indexes_cue_sheets_as_virtual_tracks() {
         vec!["Queen/Jazz/album.flac#01", "Queen/Jazz/album.flac#02"]
     );
 
-    // Las filas virtuales apuntan al container con su start_ms.
+    // Las filas virtuales apuntan a su archivo físico con su start_ms.
     let first = database
         .song_by_path(
             &canonical(&dir)
@@ -498,7 +498,7 @@ async fn scan_indexes_cue_sheets_as_virtual_tracks() {
         .unwrap()
         .expect("fila virtual");
     assert_eq!(
-        first.container.as_deref(),
+        first.physical_path.as_deref(),
         Some(
             canonical(&dir)
                 .join("Queen/Jazz/album.flac")

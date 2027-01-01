@@ -46,7 +46,7 @@ async fn get_indexes_keeps_each_initial_in_one_block() {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         };
         st.db.upsert_media_file(&mf).await.unwrap();
@@ -83,7 +83,7 @@ async fn get_indexes_ignores_configured_articles() {
         mtime: 1_700_000_000,
         format: "mp3".into(),
         root: "/m".into(),
-        container: None,
+        physical_path: None,
         start_ms: None,
     };
     st.db.upsert_media_file(&mf).await.unwrap();
@@ -275,7 +275,7 @@ async fn get_genres_skips_blank_names() {
         mtime: 1_700_000_000,
         format: "mp3".into(),
         root: "/m".into(),
-        container: None,
+        physical_path: None,
         start_ms: None,
     };
     st.db.upsert_media_file(&mf).await.unwrap();

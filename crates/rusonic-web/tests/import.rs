@@ -43,7 +43,7 @@ impl Ui {
             mtime: 1,
             format: "mp3".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         });
         db.upsert_media_files(&songs).await.unwrap();

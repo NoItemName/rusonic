@@ -26,7 +26,7 @@ fn track(path: &str, title: &str, album: Option<&str>) -> MediaFile {
         mtime: 1,
         format: "mp3".into(),
         root: "/m".into(),
-        container: None,
+        physical_path: None,
         start_ms: None,
     }
 }

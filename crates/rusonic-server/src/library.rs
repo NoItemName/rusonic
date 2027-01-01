@@ -45,10 +45,10 @@ impl rusonic_web::Library for ServerLibrary {
             }
             // Pista virtual de un cue: el path con `#NN` no existe en disco
             // y el archivo entero no es la pista; se convierte solo el trozo
-            // del container (seek al INDEX 01, `-t` con la duración).
+            // del archivo físico (seek al INDEX 01, `-t` con la duración).
             let req = if track.is_virtual() {
                 rusonic_transcode::TranscodeRequest {
-                    path: track.container.clone().unwrap_or_default(),
+                    path: track.physical_path.clone().unwrap_or_default(),
                     format: "opus".into(),
                     max_bitrate: Some(LIGHT_KBPS),
                     offset_seconds: Some(track.start_ms.unwrap_or(0) as f64 / 1000.0),

@@ -197,7 +197,7 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         };
         let row = TrackRow::from_media(&file, true, 4);
@@ -226,7 +226,7 @@ mod tests {
             mtime: 0,
             format: "flac".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         };
         let row = TrackRow::from_media(&file, false, 0);
@@ -298,7 +298,7 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         };
         let html = crate::pages::TrackRowFragment {

@@ -22,7 +22,7 @@ fn track(root: &str, path: &str, artist: &str, album: &str, owner: Option<&str>)
         mtime: 1_700_000_000,
         format: "mp3".into(),
         root: root.into(),
-        container: None,
+        physical_path: None,
         start_ms: None,
     }
 }

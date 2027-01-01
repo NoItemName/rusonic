@@ -18,7 +18,7 @@ use axum::http::header::{
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::Extension;
-use rusonic_core::User;
+use rusonic_core::{MediaFile, User};
 use rusonic_transcode::Transcoder;
 
 use crate::SubsonicState;
@@ -26,7 +26,7 @@ use crate::SubsonicState;
 mod http;
 mod transcode;
 
-use http::{body_from, file_name, multipart_response, parse_ranges};
+use http::{body_from, multipart_response, parse_ranges};
 use transcode::{serve_transcoded, target_format, virtual_target_format};
 
 /// `GET /rest/stream?id=<path>`: el archivo original, o convertido si así lo
@@ -167,8 +167,11 @@ async fn serve(
     if attachment {
         builder = builder.header(
             CONTENT_DISPOSITION,
-            HeaderValue::from_str(&format!("attachment; filename=\"{}\"", file_name(id)))
-                .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+            HeaderValue::from_str(&format!(
+                "attachment; filename=\"{}\"",
+                MediaFile::file_name(id)
+            ))
+            .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
         );
     }
     match body_from(file_handle, start, len).await {

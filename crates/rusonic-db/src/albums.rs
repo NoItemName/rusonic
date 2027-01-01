@@ -67,7 +67,7 @@ impl Db {
         let sql = format!(
             "SELECT path, title, artist, album, album_artist, track, disc, year,
                     genre, duration_ms, size, mtime, format, root,
-                    container, start_ms
+                    physical_path, start_ms
              FROM media_file
              WHERE COALESCE(artist, 'Desconocido') = ?1
                AND COALESCE(album, title) = ?2
@@ -96,7 +96,7 @@ impl Db {
         let sql = format!(
             "SELECT path, title, artist, album, album_artist, track, disc, year,
                     genre, duration_ms, size, mtime, format, root,
-                    container, start_ms
+                    physical_path, start_ms
              FROM media_file
              WHERE album_owner = ?1 AND album_name = ?2
                AND {}

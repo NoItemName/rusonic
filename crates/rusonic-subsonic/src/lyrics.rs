@@ -108,7 +108,7 @@ async fn find_by_artist_title(
 /// En pistas virtuales de un cue el stem sale del archivo FÍSICO (la letra
 /// vive en la carpeta del álbum, junto al físico, no junto al id `#NN`).
 fn read_lyrics_file(file: &MediaFile) -> Result<String, std::io::Error> {
-    let path = Path::new(file.container.as_deref().unwrap_or(&file.path));
+    let path = Path::new(file.physical_path.as_deref().unwrap_or(&file.path));
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
     let dir = path.parent().unwrap_or(Path::new("/"));
     for ext in ["lrc", "txt"] {

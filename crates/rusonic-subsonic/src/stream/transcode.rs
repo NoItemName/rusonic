@@ -10,7 +10,8 @@ use tokio_util::io::ReaderStream;
 
 use crate::SubsonicState;
 
-use super::http::{file_name, parse_ranges, CHUNK};
+use super::http::{parse_ranges, CHUNK};
+use rusonic_core::MediaFile;
 
 /// Padding de la estimación de tamaño del transcode (segundos), igual que
 /// `TranscodeEstimateTimePadding` del reference (default 10s).
@@ -110,7 +111,7 @@ pub(super) async fn serve_transcoded(
             CONTENT_DISPOSITION,
             HeaderValue::from_str(&format!(
                 "attachment; filename=\"{}\"",
-                file_name(&file.path)
+                MediaFile::file_name(&file.path)
             ))
             .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
         );
@@ -147,20 +148,23 @@ fn transcode_request(
         None
     };
 
-    // Sin recodificar solo cuando el destino es el formato del container y
+    // Sin recodificar solo cuando el destino es el formato del físico y
     // no hay bitrate nuevo (remux barato con `-c copy`).
-    let container_is = file.container.as_deref().map(|p| {
+    let physical_ext = file.physical_path.as_deref().map(|p| {
         p.rsplit('.')
             .next()
             .unwrap_or_default()
             .to_ascii_lowercase()
     });
-    let copy = container_is.as_deref() == Some(format) && max_bitrate.is_none();
+    let copy = physical_ext.as_deref() == Some(format) && max_bitrate.is_none();
 
     rusonic_transcode::TranscodeRequest {
-        // El path físico es el del container cuando la pista es virtual;
-        // el id con `#NN` no existe en disco.
-        path: file.container.clone().unwrap_or_else(|| file.path.clone()),
+        // El path físico es el del archivo de origen cuando la pista es
+        // virtual; el id con `#NN` no existe en disco.
+        path: file
+            .physical_path
+            .clone()
+            .unwrap_or_else(|| file.path.clone()),
         format: format.to_string(),
         max_bitrate,
         offset_seconds,
@@ -234,7 +238,7 @@ mod tests {
     fn transcode_request_for_virtual_track() {
         let file = rusonic_core::MediaFile {
             path: "/m/A/album.flac#02".into(),
-            container: Some("/m/A/album.flac".into()),
+            physical_path: Some("/m/A/album.flac".into()),
             start_ms: Some(180_000),
             duration_ms: Some(120_000),
             format: "flac".into(),
@@ -255,7 +259,7 @@ mod tests {
         let req = transcode_request(&file, "flac", None, Some(5.0), Some(10.0));
         assert_eq!(req.offset_seconds, Some(195.0));
 
-        // Formato distinto del container: transcodifica (sin remux).
+        // Formato distinto del físico: transcodifica (sin remux).
         let req = transcode_request(&file, "mp3", None, None, None);
         assert!(!req.copy);
         // Bitrate pedido: tampoco remux.
@@ -323,7 +327,7 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         }
     }

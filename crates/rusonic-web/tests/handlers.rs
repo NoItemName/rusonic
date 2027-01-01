@@ -72,7 +72,7 @@ async fn seeded() -> (WebState, String) {
             mtime: 1,
             format: "mp3".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         },
         MediaFile {
@@ -90,7 +90,7 @@ async fn seeded() -> (WebState, String) {
             mtime: 1,
             format: "mp3".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         },
     ];

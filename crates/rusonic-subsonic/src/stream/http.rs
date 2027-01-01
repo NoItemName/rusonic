@@ -7,6 +7,7 @@ use axum::http::header::{
 };
 use axum::http::StatusCode;
 use axum::response::Response;
+use rusonic_core::MediaFile;
 use rusonic_transcode::Transcoder;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
 use tokio_util::io::ReaderStream;
@@ -80,8 +81,11 @@ pub(super) async fn multipart_response(
     if attachment {
         builder = builder.header(
             CONTENT_DISPOSITION,
-            HeaderValue::from_str(&format!("attachment; filename=\"{}\"", file_name(id)))
-                .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+            HeaderValue::from_str(&format!(
+                "attachment; filename=\"{}\"",
+                MediaFile::file_name(id)
+            ))
+            .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
         );
     }
     builder
@@ -169,40 +173,9 @@ fn parse_range(spec: &str, size: u64) -> Option<(u64, u64)> {
     }
 }
 
-/// Nombre del archivo para Content-Disposition: último segmento del id.
-pub(super) fn file_name(id: &str) -> &str {
-    let name = id.rsplit('/').next().unwrap_or(id);
-    // Pista virtual (`<físico>#NN`): el sufijo no existe en disco; se quita
-    // para que el nombre del archivo descargado sea presentable.
-    if let Some(pos) = name.rfind('#') {
-        let suffix = &name[pos + 1..];
-        if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) {
-            return &name[..pos];
-        }
-    }
-    name
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn file_name_takes_last_segment() {
-        assert_eq!(file_name("/m/Queen/Jazz/01 t.mp3"), "01 t.mp3");
-        assert_eq!(file_name("singles.mp3"), "singles.mp3");
-        assert_eq!(file_name("sin-slash"), "sin-slash");
-    }
-
-    #[test]
-    fn file_name_strips_virtual_track_suffix() {
-        // `<físico>#NN`: el sufijo no existe en disco.
-        assert_eq!(file_name("/m/A/album.flac#01"), "album.flac");
-        assert_eq!(file_name("/m/A/album.flac#12"), "album.flac");
-        // No se toca lo que no es un sufijo `#` + dígitos.
-        assert_eq!(file_name("/m/A/#tag.flac"), "#tag.flac");
-        assert_eq!(file_name("/m/A/album#.flac"), "album#.flac");
-    }
 
     #[test]
     fn parse_range_handles_all_forms() {

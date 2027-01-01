@@ -60,7 +60,7 @@ impl Ui {
             mtime: 1,
             format: "flac".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         })
         .await

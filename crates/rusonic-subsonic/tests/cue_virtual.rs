@@ -69,7 +69,7 @@ fn track2_id(dir: &std::path::Path) -> String {
 }
 
 #[tokio::test]
-async fn cover_art_resolves_virtual_track_via_container() {
+async fn cover_art_resolves_virtual_track_via_physical_path() {
     let Some(st) = scanned("cue-cover").await else {
         return;
     };
@@ -85,7 +85,7 @@ async fn cover_art_resolves_virtual_track_via_container() {
 }
 
 #[tokio::test]
-async fn lyrics_are_read_from_the_container_folder() {
+async fn lyrics_are_read_from_the_physical_path_folder() {
     let Some(st) = scanned("cue-lyrics").await else {
         return;
     };

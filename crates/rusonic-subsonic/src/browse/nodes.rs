@@ -170,7 +170,7 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         };
         let xml = xml_of("child", &song_node(&mf, &Stars::default(), &HashMap::new()));
@@ -209,7 +209,7 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         };
         let xml = xml_of("song", &song_node(&mf, &Stars::default(), &HashMap::new()));
@@ -236,7 +236,7 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         };
         let xml = xml_of("song", &song_node(&mf, &Stars::default(), &HashMap::new()));
@@ -268,7 +268,7 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         };
         let mut plays = HashMap::new();

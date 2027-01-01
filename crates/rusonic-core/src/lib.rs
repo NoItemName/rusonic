@@ -46,16 +46,37 @@ pub struct MediaFile {
     pub root: String,
     /// Path del archivo físico cuando la pista es VIRTUAL (pista de un cue
     /// sheet, `path = "<físico>#<NN>"`). `None` en pistas normales.
-    pub container: Option<String>,
-    /// Offset del INDEX 01 dentro del `container` (ms). `None` si no aplica
-    /// (pistas normales).
+    pub physical_path: Option<String>,
+    /// Offset del INDEX 01 dentro del `physical_path` (ms). `None` si no
+    /// aplica (pistas normales).
     pub start_ms: Option<u64>,
 }
 
 impl MediaFile {
-    /// ¿Es una pista virtual de un cue sheet (tiene `container`)?
+    /// ¿Es una pista virtual de un cue sheet (tiene `physical_path`)?
     pub fn is_virtual(&self) -> bool {
-        self.container.is_some()
+        self.physical_path.is_some()
+    }
+
+    /// Id de una pista virtual: `<physical_path>#<NN>` con `number` de dos
+    /// dígitos (más si hace falta). Convención única del workspace.
+    pub fn virtual_id(physical_path: &str, number: u32) -> String {
+        format!("{physical_path}#{number:02}")
+    }
+
+    /// Nombre presentable del archivo físico a partir de un id: último
+    /// segmento del id quitándole el sufijo `#NN` de una pista virtual. Si
+    /// el id no termina en `#` + dígitos, devuelve el último segmento tal
+    /// cual (pistas normales y paths con `#` en el nombre).
+    pub fn file_name(id: &str) -> &str {
+        let name = id.rsplit('/').next().unwrap_or(id);
+        if let Some(pos) = name.rfind('#') {
+            let suffix = &name[pos + 1..];
+            if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) {
+                return &name[..pos];
+            }
+        }
+        name
     }
 
     /// ¿Tiene un bitrate mayor que `kbps`? Se estima con el tamaño y la
@@ -296,17 +317,51 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: "/music".into(),
-            container: Some("/music/A/album.flac".into()),
+            physical_path: Some("/music/A/album.flac".into()),
             start_ms: Some(120_000),
         };
         assert_eq!(mf.path, "/music/A/album/01 t.mp3");
         assert_eq!(mf.year, Some(2024));
         assert!(mf.is_virtual());
         assert!(!MediaFile {
-            container: None,
+            physical_path: None,
             ..mf.clone()
         }
         .is_virtual());
+    }
+
+    #[test]
+    fn virtual_id_formats_track_number_with_two_digits() {
+        assert_eq!(
+            MediaFile::virtual_id("/m/A/album.flac", 1),
+            "/m/A/album.flac#01"
+        );
+        assert_eq!(
+            MediaFile::virtual_id("/m/A/álbum con espacios.flac", 12),
+            "/m/A/álbum con espacios.flac#12"
+        );
+        // Números de más de dos dígitos no se truncan.
+        assert_eq!(MediaFile::virtual_id("/m/x.flac", 123), "/m/x.flac#123");
+    }
+
+    #[test]
+    fn file_name_returns_the_last_segment() {
+        assert_eq!(MediaFile::file_name("/m/Queen/Jazz/01 t.mp3"), "01 t.mp3");
+        assert_eq!(MediaFile::file_name("singles.mp3"), "singles.mp3");
+        assert_eq!(MediaFile::file_name("sin-slash"), "sin-slash");
+    }
+
+    #[test]
+    fn file_name_strips_virtual_track_suffix() {
+        // `<físico>#NN`: el sufijo no existe en disco.
+        assert_eq!(MediaFile::file_name("/m/A/album.flac#01"), "album.flac");
+        assert_eq!(
+            MediaFile::file_name("/m/A/álbum con espacios.flac#12"),
+            "álbum con espacios.flac"
+        );
+        // No se toca lo que no es un sufijo `#` + dígitos.
+        assert_eq!(MediaFile::file_name("/m/A/#tag.flac"), "#tag.flac");
+        assert_eq!(MediaFile::file_name("/m/A/album#.flac"), "album#.flac");
     }
 
     #[test]

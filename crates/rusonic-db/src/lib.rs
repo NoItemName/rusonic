@@ -183,7 +183,7 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: String::new(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         }
     }

@@ -121,10 +121,10 @@ fn find_audio<'a>(
 /// Deriva las pistas virtuales de un archivo físico reclamado por un cue.
 ///
 /// `physical` es la metadata normal del archivo (tags + duración). Cada
-/// pista apunta a `<físico>#<NN>` con `container` y `start_ms`; la duración
-/// de la pista i es el INDEX 01 de la siguiente menos el actual (la última,
-/// la duración del físico menos su inicio). Sin duración del físico, todas
-/// quedan con `None`.
+/// pista apunta a `<físico>#<NN>` con `physical_path` y `start_ms`; la
+/// duración de la pista i es el INDEX 01 de la siguiente menos el actual
+/// (la última, la duración del físico menos su inicio). Sin duración del
+/// físico, todas quedan con `None`.
 pub fn virtual_tracks(
     physical: &MediaFile,
     sheet: &CueSheet,
@@ -151,8 +151,8 @@ pub fn virtual_tracks(
                 .clone()
                 .or_else(|| sheet.performer.clone())
                 .or_else(|| physical.artist.clone());
-            let media = MediaFile {
-                path: format!("{}#{:02}", physical.path, t.number),
+            MediaFile {
+                path: MediaFile::virtual_id(&physical.path, t.number),
                 title,
                 artist,
                 // El cue no declara Álbum/AlbumArtist: vienen del físico.
@@ -172,10 +172,9 @@ pub fn virtual_tracks(
                 format: physical.format.clone(),
                 // La raíz la fija el scanner.
                 root: String::new(),
-                container: Some(physical.path.clone()),
+                physical_path: Some(physical.path.clone()),
                 start_ms: Some(t.start_ms),
-            };
-            media
+            }
         })
         .collect()
 }
@@ -221,7 +220,7 @@ mod tests {
             mtime: 1,
             format: "flac".into(),
             root: "/m".into(),
-            container: None,
+            physical_path: None,
             start_ms: None,
         }
     }
@@ -316,7 +315,7 @@ mod tests {
         assert_eq!(tracks[0].path, "/m/A/Album/album.flac#01");
         assert_eq!(tracks[2].path, "/m/A/Album/album.flac#03");
         assert_eq!(
-            tracks[0].container.as_deref(),
+            tracks[0].physical_path.as_deref(),
             Some("/m/A/Album/album.flac")
         );
         assert!(tracks[0].is_virtual());

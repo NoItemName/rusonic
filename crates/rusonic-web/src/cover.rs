@@ -38,7 +38,7 @@ pub(crate) async fn cover(
     let size = size.filter(|size| *size > 0);
     // Pista virtual de un cue: el id `#NN` no existe en disco; la portada
     // (de la carpeta o embebida) sale del archivo físico.
-    let source = song.container.as_deref().unwrap_or(&song.path).as_ref();
+    let source = song.physical_path.as_deref().unwrap_or(&song.path).as_ref();
     let Some(cover) = state.library.cover(source, size).await else {
         return (StatusCode::NOT_FOUND, "sin portada").into_response();
     };
