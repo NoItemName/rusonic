@@ -44,13 +44,21 @@ pub(crate) async fn stream(
     };
 
     let saver = query_param(query.as_deref(), "quality").is_some_and(|q| q == "saver");
-    let light = if saver {
+    // Pista virtual de un cue: los bytes del archivo físico no son la pista
+    // (son el álbum entero); se sirve solo la versión liviana convertida
+    // del trozo, haya o no pedido saver.
+    let light = if saver || file.is_virtual() {
         state.library.light_audio(&file).await
     } else {
         None
     };
     let (mut file_handle, mime) = match light {
         Some(light) => (light, "audio/ogg"),
+        // Sin conversión posible (sin ffmpeg o el original ya es liviano):
+        // la pista virtual no se puede servir en crudo.
+        None if file.is_virtual() => {
+            return error(StatusCode::NOT_FOUND, "pista virtual sin conversión");
+        }
         None => match tokio::fs::File::open(&file.path).await {
             Ok(original) => (original, content_type(&file.format)),
             Err(_) => return error(StatusCode::NOT_FOUND, "archivo ilegible"),
@@ -182,8 +190,10 @@ fn error(status: StatusCode, msg: &str) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{AudioFuture, Library};
     use axum::body::Body;
     use axum::http::Request;
+    use rusonic_core::MediaFile;
     use std::path::PathBuf;
     use tower::ServiceExt;
 
@@ -319,6 +329,90 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         let res = get(&uri_for(&path), None, st).await;
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn query_param_decodes_percent_hash() {
+        // El id de una pista virtual termina en `#NN`; viaja como `%23`
+        // porque un `#` crudo en la query lo corta el parser de la URI.
+        assert_eq!(
+            query_param(Some("path=/m/A/album.flac%2302"), "path").as_deref(),
+            Some("/m/A/album.flac#02")
+        );
+        assert_eq!(
+            query_param(Some("path=/m/a.mp3"), "path").as_deref(),
+            Some("/m/a.mp3")
+        );
+    }
+
+    /// Biblioteca de prueba: la versión liviana de la pista es su `container`
+    /// con extensión `.light` (solo pistas virtuales).
+    struct CueLight;
+
+    impl Library for CueLight {
+        fn start_scan(&self) {}
+
+        fn light_audio<'a>(&'a self, track: &'a MediaFile) -> AudioFuture<'a> {
+            let light = track
+                .container
+                .as_deref()
+                .unwrap_or(&track.path)
+                .to_string()
+                + ".light";
+            Box::pin(async move { tokio::fs::File::open(light).await.ok() })
+        }
+    }
+
+    /// DB con una pista virtual `t.flac#02` cuyo físico existe.
+    async fn state_with_virtual(name: &str) -> (WebState, PathBuf) {
+        let db = rusonic_db::Db::open_in_memory().await.unwrap();
+        let dir =
+            std::env::temp_dir().join(format!("rusonic-web-virtual-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("t.flac"), b"album-entero").unwrap();
+        db.upsert_media_file(&rusonic_core::MediaFile {
+            path: dir.join("t.flac#02").to_string_lossy().into_owned(),
+            title: "T".into(),
+            artist: Some("A".into()),
+            album: Some("Al".into()),
+            album_artist: None,
+            track: Some(2),
+            disc: None,
+            year: None,
+            genre: None,
+            duration_ms: Some(5000),
+            size: 10,
+            mtime: 0,
+            format: "flac".into(),
+            root: String::new(),
+            container: Some(dir.join("t.flac").to_string_lossy().into_owned()),
+            start_ms: Some(5000),
+        })
+        .await
+        .unwrap();
+        (
+            WebState::new(db).with_library(std::sync::Arc::new(CueLight)),
+            dir,
+        )
+    }
+
+    #[tokio::test]
+    async fn stream_virtual_track_without_conversion_is_404() {
+        let (st, dir) = state_with_virtual("none").await;
+        let res = get(&uri_for(&dir.join("t.flac#02")), None, st).await;
+        // Nunca salen bytes crudos del físico (el álbum entero).
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn stream_virtual_track_serves_the_converted_piece() {
+        let (st, dir) = state_with_virtual("served").await;
+        std::fs::write(dir.join("t.flac.light"), b"trozo-5s").unwrap();
+        let res = get(&uri_for(&dir.join("t.flac#02")), None, st).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()["content-type"], "audio/ogg");
+        assert_eq!(body_of(res).await.as_slice(), b"trozo-5s");
     }
 
     #[test]

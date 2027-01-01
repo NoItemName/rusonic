@@ -31,13 +31,17 @@ const MP3_KBPS: [u32; 14] = [
 ///
 /// `format` es el formato destino (mp3, ogg, opus, flac, wav, aac);
 /// `max_bitrate` en kbps (None o 0 = sin límite); `offset_seconds` para
-/// saltar el inicio del archivo antes de transcodear.
+/// saltar el inicio del archivo antes de transcodear; `duration_ms` corta
+/// el resultado en ese largo desde el offset (para pistas virtuales de un
+/// cue); `copy` remuxa sin recodificar (solo con offset, sin bitrate nuevo).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TranscodeRequest {
     pub path: String,
     pub format: String,
     pub max_bitrate: Option<u32>,
     pub offset_seconds: Option<f64>,
+    pub duration_ms: Option<u64>,
+    pub copy: bool,
 }
 
 /// Fachada del transcoding vía ffmpeg.
@@ -135,5 +139,13 @@ impl Transcoder {
     /// cambiado en disco. Hace falta [`with_cache`](Self::with_cache).
     pub async fn convert(&self, path: &str, kbps: u32) -> Result<tokio::fs::File, CoreError> {
         ffmpeg::convert(self, path, kbps).await
+    }
+
+    /// Convierte según `req` y devuelve el archivo abierto, cacheado por el
+    /// pedido completo (formato, seek, duración y bitrate). Sirve para
+    /// pistas virtuales de un cue, cuyo trozo no es el archivo entero.
+    /// Hace falta [`with_cache`](Self::with_cache).
+    pub async fn convert_req(&self, req: &TranscodeRequest) -> Result<tokio::fs::File, CoreError> {
+        ffmpeg::convert_req(self, req).await
     }
 }

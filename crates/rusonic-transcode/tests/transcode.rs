@@ -10,6 +10,8 @@ fn req(format: &str) -> TranscodeRequest {
         format: format.into(),
         max_bitrate: None,
         offset_seconds: None,
+        duration_ms: None,
+        copy: false,
     }
 }
 

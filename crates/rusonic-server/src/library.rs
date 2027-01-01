@@ -43,7 +43,29 @@ impl rusonic_web::Library for ServerLibrary {
             if !self.transcoder.available() || !track.exceeds_bitrate(LIGHT_KBPS) {
                 return None;
             }
-            let converted = self.transcoder.convert(&track.path, LIGHT_KBPS).await;
+            // Pista virtual de un cue: el path con `#NN` no existe en disco
+            // y el archivo entero no es la pista; se convierte solo el trozo
+            // del container (seek al INDEX 01, `-t` con la duración).
+            let req = if track.is_virtual() {
+                rusonic_transcode::TranscodeRequest {
+                    path: track.container.clone().unwrap_or_default(),
+                    format: "opus".into(),
+                    max_bitrate: Some(LIGHT_KBPS),
+                    offset_seconds: Some(track.start_ms.unwrap_or(0) as f64 / 1000.0),
+                    duration_ms: track.duration_ms,
+                    copy: false,
+                }
+            } else {
+                rusonic_transcode::TranscodeRequest {
+                    path: track.path.clone(),
+                    format: "opus".into(),
+                    max_bitrate: Some(LIGHT_KBPS),
+                    offset_seconds: None,
+                    duration_ms: None,
+                    copy: false,
+                }
+            };
+            let converted = self.transcoder.convert_req(&req).await;
             converted
                 .inspect_err(|e| eprintln!("rusonic-server: no se pudo convertir: {e}"))
                 .ok()

@@ -55,6 +55,21 @@ pub(crate) fn args(req: &TranscodeRequest, output: &str) -> Result<Vec<String>, 
     }
     args.push("-i".into());
     args.push(req.path.clone());
+
+    // `-t` corta la pista desde el seek (opción de salida: va tras `-i`).
+    // Es el largo del trozo a servir: en pistas virtuales de un cue, la
+    // duración de la pista menos el offset que pidó el cliente.
+    if let Some(ms) = req.duration_ms.filter(|ms| *ms > 0) {
+        args.push("-t".into());
+        args.push(format!("{:.3}", ms as f64 / 1000.0));
+    }
+    // `copy` remuxa sin recodificar: solo con seek, sin bitrate nuevo
+    // (quien lo pone garantiza que el formato destino es el del container).
+    let recode = req.max_bitrate.filter(|kbps| *kbps > 0).is_some();
+    if req.copy && req.offset_seconds.is_some() && !recode {
+        args.push("-c".into());
+        args.push("copy".into());
+    }
     // Codecs explícitos donde el contenedor lo necesita.
     match req.format.as_str() {
         "ogg" => {
@@ -149,20 +164,47 @@ pub(crate) async fn convert(
     path: &str,
     kbps: u32,
 ) -> Result<tokio::fs::File, CoreError> {
+    convert_req(
+        t,
+        &TranscodeRequest {
+            path: path.to_owned(),
+            format: "opus".into(),
+            max_bitrate: Some(kbps),
+            offset_seconds: None,
+            duration_ms: None,
+            copy: false,
+        },
+    )
+    .await
+}
+
+/// Convierte según `req` y devuelve el archivo abierto, cacheado por el
+/// pedido completo (path, formato, seek, duración y bitrate): una pista
+/// virtual de un cue no comparte entrada con el archivo físico entero.
+pub(crate) async fn convert_req(
+    t: &Transcoder,
+    req: &TranscodeRequest,
+) -> Result<tokio::fs::File, CoreError> {
     let (Some(bin), Some(cache)) = (t.ffmpeg.clone(), &t.cache) else {
         return Err(CoreError::Unsupported("ffmpeg no disponible".into()));
     };
-    let meta = std::fs::metadata(path)
-        .map_err(|_| CoreError::NotFound(format!("archivo no existe: {path}")))?;
+    let meta = std::fs::metadata(&req.path)
+        .map_err(|_| CoreError::NotFound(format!("archivo no existe: {}", req.path)))?;
     let mut version = DefaultHasher::new();
-    (path, meta.len(), meta.modified().ok()).hash(&mut version);
+    (
+        req.path.as_str(),
+        meta.len(),
+        meta.modified().ok(),
+        req.format.as_str(),
+        req.max_bitrate,
+        req.offset_seconds.map(f64::to_bits),
+        req.duration_ms,
+        req.copy,
+    )
+        .hash(&mut version);
+    let kbps = req.max_bitrate.unwrap_or(0);
     let name = format!("{:016x}-{kbps}.opus", version.finish());
-    let req = TranscodeRequest {
-        path: path.to_owned(),
-        format: "opus".into(),
-        max_bitrate: Some(kbps),
-        offset_seconds: None,
-    };
+    let req = req.clone();
     let make = |output: PathBuf| async move {
         let args = args(&req, &output.to_string_lossy())?;
         let run = tokio::process::Command::new(bin)
@@ -192,7 +234,68 @@ mod tests {
             format: format.into(),
             max_bitrate: None,
             offset_seconds: None,
+            duration_ms: None,
+            copy: false,
         }
+    }
+
+    /// Posición del token `flag` en la lista; panic si no está.
+    fn pos(args: &[String], flag: &str) -> usize {
+        args.iter().position(|a| a == flag).expect("flag ausente")
+    }
+
+    #[test]
+    fn args_offset_duration_and_copy() {
+        let mut r = req("mp3");
+        r.copy = true;
+        r.offset_seconds = Some(1.5);
+        r.duration_ms = Some(42_500);
+        let a = args(&r, "pipe:1").unwrap();
+        // Seek antes de `-i`, corte y remux como opciones de salida (tras
+        // `-i`), y `-f ... pipe:1` al final.
+        assert!(pos(&a, "-ss") < pos(&a, "-i"));
+        assert!(pos(&a, "-t") > pos(&a, "-i"));
+        assert!(pos(&a, "-c") > pos(&a, "-i"));
+        assert!(pos(&a, "-t") < pos(&a, "-f"));
+        assert_eq!(a[pos(&a, "-ss") + 1], "1.5");
+        assert_eq!(a[pos(&a, "-t") + 1], "42.500");
+        assert_eq!(a[pos(&a, "-c") + 1], "copy");
+    }
+
+    #[test]
+    fn args_duration_without_offset_still_cuts() {
+        let mut r = req("mp3");
+        r.duration_ms = Some(5_000);
+        let a = args(&r, "pipe:1").unwrap();
+        assert!(!a.contains(&"-ss".to_string()));
+        assert_eq!(a[pos(&a, "-t") + 1], "5.000");
+        // Sin seek no hay remux: `-c copy` sin `-ss` recortaría desde 0.
+        assert!(!a.contains(&"copy".to_string()));
+    }
+
+    #[test]
+    fn args_zero_or_missing_duration_is_ignored() {
+        let mut r = req("mp3");
+        r.duration_ms = Some(0);
+        assert!(!args(&r, "pipe:1").unwrap().contains(&"-t".to_string()));
+        assert!(!args(&req("mp3"), "pipe:1")
+            .unwrap()
+            .contains(&"-t".to_string()));
+    }
+
+    #[test]
+    fn args_copy_needs_seek_and_no_bitrate() {
+        // `copy` sin offset no recorta desde el seek: se ignora el remux.
+        let mut r = req("mp3");
+        r.copy = true;
+        let a = args(&r, "pipe:1").unwrap();
+        assert!(!a.contains(&"copy".to_string()));
+        // Con offset pero con bitrate pedido se recodifica (no remux).
+        r.offset_seconds = Some(2.0);
+        r.max_bitrate = Some(128);
+        let a = args(&r, "pipe:1").unwrap();
+        assert!(!a.contains(&"copy".to_string()));
+        assert!(a.contains(&"-b:a".to_string()));
     }
 
     #[tokio::test]

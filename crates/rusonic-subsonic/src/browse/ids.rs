@@ -166,6 +166,21 @@ mod tests {
     }
 
     #[test]
+    fn params_decode_percent_encoded_hash_in_ids() {
+        // Pista virtual de un cue: el id termina en `#NN`. Un `#` crudo en
+        // la query lo corta el parser del cliente; el id debe viajar como
+        // `%23` y decodearse aquí (form_urlencoded lo hace).
+        let p = params(Some("id=/m/A/album.flac%2302&format=flac"));
+        assert_eq!(param(&p, "id"), Some("/m/A/album.flac#02"));
+        assert_eq!(param(&p, "format"), Some("flac"));
+        // Sin encodear: axum entrega la query cruda y form_urlencoded
+        // también la preserva (el `#` solo lo corta el parser de la URI
+        // del CLIENTE, no el nuestro).
+        let p = params(Some("id=/m/A/album.flac#02"));
+        assert_eq!(param(&p, "id"), Some("/m/A/album.flac#02"));
+    }
+
+    #[test]
     fn folder_id_is_stable_hex_and_distinct_per_root() {
         let a = folder_id("/var/music");
         assert_eq!(a, folder_id("/var/music"));

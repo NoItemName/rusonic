@@ -39,18 +39,25 @@ pub async fn get_cover_art(
 
 /// Pista de la que sale la portada `id`: la de ese path o, si es un álbum, la
 /// misma que anuncian sus `coverArt` (la de menor path).
+///
+/// Devuelve el path del ARCHIVO FÍSICO: en pistas virtuales de un cue el id
+/// (`<físico>#NN`) no existe en disco, y tanto la portada de la carpeta como
+/// la embebida se leen del físico.
 async fn find_track(state: &SubsonicState, user: &User, id: &str) -> Option<String> {
     let scope = scope_for(state, user).await.ok()?;
+    let disk = |song: &rusonic_core::MediaFile| {
+        song.container.as_deref().unwrap_or(&song.path).to_string()
+    };
     let Some((artist, name)) = crate::album_id::decode(id) else {
         let song = state.db.song_by_path(id).await.ok()??;
-        return allowed(&song.root, scope.as_deref()).then_some(song.path);
+        return allowed(&song.root, scope.as_deref()).then(|| disk(&song));
     };
     let songs = state
         .db
         .album_tracks(&artist, &name, scope.as_deref())
         .await
         .ok()?;
-    songs.into_iter().map(|song| song.path).min()
+    songs.into_iter().map(|song| disk(&song)).min()
 }
 
 async fn find_cover(

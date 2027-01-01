@@ -100,6 +100,21 @@ async fn serve(
         .and_then(|v| v.parse::<u32>().ok())
         .filter(|kbps| *kbps > 0 && !attachment);
     let format = crate::browse::param(&params, "format");
+    // Pista virtual: nunca salen bytes crudos (el físico es el álbum entero
+    // y cortar por bytes no entrega la pista). Siempre por ffmpeg.
+    if file.is_virtual() {
+        let target = virtual_target_format(format, &file.format);
+        return serve_transcoded(
+            state,
+            &file,
+            target,
+            max_bitrate,
+            &params,
+            attachment,
+            range_hdr,
+        )
+        .await;
+    }
     if let Some(target) = target_format(&file, format, max_bitrate, state.transcoder.available()) {
         return serve_transcoded(
             state,
@@ -192,6 +207,18 @@ fn target_format<'a>(
     }
 }
 
+/// A qué formato convertir una pista virtual; nunca None (los bytes crudos
+/// del físico son el álbum entero, no la pista).
+///
+/// El `format` pedido se usa si es otro contenedor; si no, se remuxa al
+/// formato del propio archivo (para poder servir la pista con `-t`).
+fn virtual_target_format<'a>(format: Option<&'a str>, container: &'a str) -> &'a str {
+    match format {
+        Some(f) if f != "raw" && f != container => f,
+        _ => container,
+    }
+}
+
 /// Entrega transcodeada vía ffmpeg.
 ///
 /// Con `Range` (o `offsetSeconds`): el pipe de ffmpeg no tiene tamaño
@@ -217,37 +244,25 @@ async fn serve_transcoded(
     if !state.transcoder.available() {
         return crate::auth::api_error(0, "Sorry, transcoding is not available.", None);
     }
-    let offset_seconds =
+    let client_offset =
         crate::browse::param(params, "offsetSeconds").and_then(|v| v.parse::<f64>().ok());
 
-    // Estimación de tamaño del stream (reference: getExpectedLength).
+    // Estimación de tamaño del stream (reference: getExpectedLength). En una
+    // virtual la duración es la de la pista, que es lo que se sirve.
     let kbps = max_bitrate.map(|max| Transcoder::bitrate_for(format, max));
     let estimate = estimate_transcoded_size(file, kbps);
 
     // Range sobre el stream: se aproxima como offset de inicio en segundos
     // (ffmpeg -ss, best-effort). Se convierte bytes->segundos con la
     // duración y la estimación (reference: byteOffset = est * secs / dur).
-    // offsetSeconds salta primero y el rango se suma encima. Sin estimación
-    // o sin duración, el rango se ignora (200 del stream completo).
-    let mut seek_seconds = offset_seconds;
-    if let Some(hdr) = range_hdr {
-        if let (Some(est), Some(dur_ms)) = (estimate, file.duration_ms) {
-            if dur_ms > 0 {
-                if let Some(ranges) = parse_ranges(hdr, est) {
-                    let (start, _len) = ranges[0];
-                    let range_secs = start as f64 * (dur_ms as f64 / 1000.0) / est as f64;
-                    seek_seconds = Some(range_secs + offset_seconds.unwrap_or(0.0));
-                }
-            }
-        }
-    }
+    // El seek final es: inicio de la pista + rango + offsetSeconds.
+    let range_secs = range_hdr.and_then(|hdr| {
+        let (start, _len) = parse_ranges(hdr, estimate?)?.first().copied()?;
+        let dur_ms = file.duration_ms.filter(|ms| *ms > 0)?;
+        Some(start as f64 * (dur_ms as f64 / 1000.0) / estimate? as f64)
+    });
 
-    let req = rusonic_transcode::TranscodeRequest {
-        path: file.path.clone(),
-        format: format.to_string(),
-        max_bitrate,
-        offset_seconds: seek_seconds,
-    };
+    let req = transcode_request(file, format, max_bitrate, client_offset, range_secs);
     let stdout = match state.transcoder.spawn(&req).await {
         Ok(s) => s,
         Err(rusonic_core::CoreError::NotFound(_)) => {
@@ -270,6 +285,54 @@ async fn serve_transcoded(
     builder
         .body(body)
         .unwrap_or_else(|_| crate::auth::api_error(0, "A generic error.", None))
+}
+
+/// Arma el request de transcode de `file` hacia `format`.
+///
+/// Seek = inicio de la pista (INDEX 01 del cue, 0 si no hay) + rango +
+/// `offsetSeconds`. `duration_ms` corta la pista menos lo que el cliente ya
+/// saltó (solo virtuales: en un físico el seek ya acota el archivo). El
+/// remux (`copy`) solo si el destino es el formato del container y no hay
+/// bitrate nuevo.
+fn transcode_request(
+    file: &rusonic_core::MediaFile,
+    format: &str,
+    max_bitrate: Option<u32>,
+    client_offset: Option<f64>,
+    range_secs: Option<f64>,
+) -> rusonic_transcode::TranscodeRequest {
+    let track_start = file.start_ms.unwrap_or(0) as f64 / 1000.0;
+    let has_seek = track_start > 0.0 || client_offset.is_some() || range_secs.is_some();
+    let offset_seconds =
+        has_seek.then(|| track_start + range_secs.unwrap_or(0.0) + client_offset.unwrap_or(0.0));
+
+    let duration_ms = if file.is_virtual() {
+        file.duration_ms
+            .map(|ms| (ms as f64 - client_offset.unwrap_or(0.0) * 1000.0).max(0.0) as u64)
+    } else {
+        None
+    };
+
+    // Sin recodificar solo cuando el destino es el formato del container y
+    // no hay bitrate nuevo (remux barato con `-c copy`).
+    let container_is = file.container.as_deref().map(|p| {
+        p.rsplit('.')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    });
+    let copy = container_is.as_deref() == Some(format) && max_bitrate.is_none();
+
+    rusonic_transcode::TranscodeRequest {
+        // El path físico es el del container cuando la pista es virtual;
+        // el id con `#NN` no existe en disco.
+        path: file.container.clone().unwrap_or_else(|| file.path.clone()),
+        format: format.to_string(),
+        max_bitrate,
+        offset_seconds,
+        duration_ms,
+        copy,
+    }
 }
 
 /// Tamaño estimado del stream transcodeado: duración x bitrate + padding
@@ -437,7 +500,16 @@ fn parse_range(spec: &str, size: u64) -> Option<(u64, u64)> {
 }
 
 fn file_name(id: &str) -> &str {
-    id.rsplit('/').next().unwrap_or(id)
+    let name = id.rsplit('/').next().unwrap_or(id);
+    // Pista virtual (`<físico>#NN`): el sufijo no existe en disco; se quita
+    // para que el nombre del archivo descargado sea presentable.
+    if let Some(pos) = name.rfind('#') {
+        let suffix = &name[pos + 1..];
+        if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) {
+            return &name[..pos];
+        }
+    }
+    name
 }
 
 #[cfg(test)]
@@ -483,6 +555,84 @@ mod tests {
         assert_eq!(file_name("/m/Queen/Jazz/01 t.mp3"), "01 t.mp3");
         assert_eq!(file_name("singles.mp3"), "singles.mp3");
         assert_eq!(file_name("sin-slash"), "sin-slash");
+    }
+
+    #[test]
+    fn file_name_strips_virtual_track_suffix() {
+        // `<físico>#NN`: el sufijo no existe en disco.
+        assert_eq!(file_name("/m/A/album.flac#01"), "album.flac");
+        assert_eq!(file_name("/m/A/album.flac#12"), "album.flac");
+        // No se toca lo que no es un sufijo `#` + dígitos.
+        assert_eq!(file_name("/m/A/#tag.flac"), "#tag.flac");
+        assert_eq!(file_name("/m/A/album#.flac"), "album#.flac");
+    }
+
+    #[test]
+    fn virtual_target_format_never_none() {
+        // Pedido igual al container (o `raw`): remux al propio formato.
+        assert_eq!(virtual_target_format(None, "flac"), "flac");
+        assert_eq!(virtual_target_format(Some("raw"), "flac"), "flac");
+        assert_eq!(virtual_target_format(Some("flac"), "flac"), "flac");
+        // Otro contenedor pedido: se transcodifica.
+        assert_eq!(virtual_target_format(Some("mp3"), "flac"), "mp3");
+    }
+
+    #[test]
+    fn transcode_request_for_virtual_track() {
+        let file = rusonic_core::MediaFile {
+            path: "/m/A/album.flac#02".into(),
+            container: Some("/m/A/album.flac".into()),
+            start_ms: Some(180_000),
+            duration_ms: Some(120_000),
+            format: "flac".into(),
+            ..media_stub()
+        };
+        let req = transcode_request(&file, "flac", None, None, None);
+        assert_eq!(req.path, "/m/A/album.flac");
+        assert_eq!(req.offset_seconds, Some(180.0));
+        assert_eq!(req.duration_ms, Some(120_000));
+        assert!(req.copy);
+
+        // offsetSeconds del cliente: el seek se suma y la duración resta.
+        let req = transcode_request(&file, "flac", None, Some(30.0), None);
+        assert_eq!(req.offset_seconds, Some(210.0));
+        assert_eq!(req.duration_ms, Some(90_000));
+
+        // Rango: seek = inicio + rango + offset; sigue siendo remux.
+        let req = transcode_request(&file, "flac", None, Some(5.0), Some(10.0));
+        assert_eq!(req.offset_seconds, Some(195.0));
+
+        // Formato distinto del container: transcodifica (sin remux).
+        let req = transcode_request(&file, "mp3", None, None, None);
+        assert!(!req.copy);
+        // Bitrate pedido: tampoco remux.
+        let req = transcode_request(&file, "flac", Some(128), None, None);
+        assert!(!req.copy);
+
+        // Sin start_ms (pista virtual degenerada): el seek arranca en 0.
+        let mut no_start = file.clone();
+        no_start.start_ms = None;
+        let req = transcode_request(&no_start, "flac", None, None, None);
+        assert_eq!(req.offset_seconds, None);
+        assert_eq!(req.duration_ms, Some(120_000));
+    }
+
+    #[test]
+    fn transcode_request_for_physical_track_is_unchanged() {
+        let file = rusonic_core::MediaFile {
+            duration_ms: Some(60_000),
+            ..media_stub()
+        };
+        // Sin offset ni rango: sin seek ni corte (comportamiento histórico).
+        let req = transcode_request(&file, "opus", None, None, None);
+        assert_eq!(req.offset_seconds, None);
+        assert_eq!(req.duration_ms, None);
+        assert!(!req.copy);
+        // Con offset de cliente: solo el seek; sin `-t` (el físico completo).
+        let req = transcode_request(&file, "opus", None, Some(10.0), None);
+        assert_eq!(req.offset_seconds, Some(10.0));
+        assert_eq!(req.duration_ms, None);
+        assert_eq!(req.path, file.path);
     }
 
     #[test]
