@@ -40,6 +40,8 @@ fn row(path: impl AsRef<Path>, root: impl AsRef<str>) -> MediaFile {
         mtime: 1,
         format: "mp3".into(),
         root: root.as_ref().into(),
+        container: None,
+        start_ms: None,
     }
 }
 
@@ -458,5 +460,110 @@ async fn simultaneous_scans_take_turns() {
     let running = [one.unwrap(), two.unwrap()].map(|s| s.running);
     assert_eq!(running.iter().filter(|r| **r).count(), 1, "{running:?}");
     assert_eq!(scanner.status().await.unwrap().files, 20);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn scan_indexes_cue_sheets_as_virtual_tracks() {
+    let dir = music_dir("cue");
+    let album = dir.join("Queen/Jazz");
+    std::fs::create_dir_all(&album).unwrap();
+    // Audio fake: lofty/ffprobe no lo abren pero la lectura no falla.
+    std::fs::write(album.join("album.flac"), b"fake").unwrap();
+    std::fs::write(
+        album.join("album.cue"),
+        "FILE \"album.flac\" BINARY\nTRACK 01 AUDIO\n  INDEX 01 00:00:00\nTRACK 02 AUDIO\n  INDEX 01 03:00:00\n",
+    )
+    .unwrap();
+
+    let database = db().await;
+    let scanner = Scanner::new(&database, std::slice::from_ref(&dir)).unwrap();
+    let status = scanner.scan().await.unwrap();
+    // 0 normales (el físico lo reclama el cue) + 2 virtuales.
+    assert_eq!(status.files, 2, "got: {status:?}");
+    let paths = library(&database, &dir).await;
+    assert_eq!(
+        paths,
+        vec!["Queen/Jazz/album.flac#01", "Queen/Jazz/album.flac#02"]
+    );
+
+    // Las filas virtuales apuntan al container con su start_ms.
+    let first = database
+        .song_by_path(
+            &canonical(&dir)
+                .join("Queen/Jazz/album.flac#01")
+                .to_string_lossy(),
+        )
+        .await
+        .unwrap()
+        .expect("fila virtual");
+    assert_eq!(
+        first.container.as_deref(),
+        Some(
+            canonical(&dir)
+                .join("Queen/Jazz/album.flac")
+                .to_string_lossy()
+                .as_ref()
+        )
+    );
+    assert_eq!(first.start_ms, Some(0));
+    let second = database
+        .song_by_path(
+            &canonical(&dir)
+                .join("Queen/Jazz/album.flac#02")
+                .to_string_lossy(),
+        )
+        .await
+        .unwrap()
+        .expect("fila virtual 2");
+    assert_eq!(second.start_ms, Some(180_000));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn rescan_with_cue_replaces_physical_rows() {
+    let dir = music_dir("cue-rescan");
+    let album = dir.join("X");
+    std::fs::create_dir_all(&album).unwrap();
+    std::fs::write(album.join("song.flac"), b"fake").unwrap();
+
+    let database = db().await;
+    let scanner = Scanner::new(&database, std::slice::from_ref(&dir)).unwrap();
+    // Primer escaneo sin cue: el físico se indexa normal.
+    assert_eq!(scanner.scan().await.unwrap().files, 1);
+    assert_eq!(library(&database, &dir).await.len(), 1);
+
+    // Aparece un cue que reclama el archivo: al re-escanear, la fila
+    // física se limpia y entran las pistas virtuales.
+    std::fs::write(
+        album.join("song.cue"),
+        "FILE song.flac BINARY\nTRACK 01 AUDIO\n  INDEX 01 00:00:00\nTRACK 02 AUDIO\n  INDEX 01 01:00:00\n",
+    )
+    .unwrap();
+    assert_eq!(scanner.scan().await.unwrap().files, 2);
+    let rel = library(&database, &dir).await;
+    assert_eq!(rel, vec!["X/song.flac#01", "X/song.flac#02"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn scan_ignores_cues_without_audio_file() {
+    let dir = music_dir("cue-noaudio");
+    std::fs::create_dir_all(&dir).unwrap();
+    // Cue que apunta a un archivo inexistente: se ignora en silencio y el
+    // audio restante se indexa normal.
+    std::fs::write(
+        dir.join("album.cue"),
+        "FILE missing.flac BINARY\nTRACK 01 AUDIO\n  INDEX 01 00:00:00\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("suelta.mp3"), b"x").unwrap();
+
+    let database = db().await;
+    let scanner = Scanner::new(&database, std::slice::from_ref(&dir)).unwrap();
+    let status = scanner.scan().await.unwrap();
+    assert_eq!(status.files, 1, "got: {status:?}");
+    assert_eq!(status.message, None);
+    assert_eq!(library(&database, &dir).await.len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -132,6 +132,8 @@ impl Client {
                 mtime: 1_700_000_000,
                 format: ["mp3", "flac", "opus", "m4a"][tracks.len() % 4].into(),
                 root: root.to_str().unwrap().into(),
+                container: None,
+                start_ms: None,
             });
         }
         db.upsert_media_files(&tracks).await.unwrap();

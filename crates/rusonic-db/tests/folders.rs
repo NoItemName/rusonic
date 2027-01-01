@@ -131,6 +131,8 @@ async fn scoped_queries_union_roots_and_empty_scope_is_default_closed() {
         mtime: 0,
         format: "mp3".into(),
         root: root.into(),
+        container: None,
+        start_ms: None,
     };
     db.upsert_media_files(&[song("/r1", "1.mp3"), song("/r2", "2.mp3")])
         .await

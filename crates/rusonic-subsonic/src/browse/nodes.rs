@@ -170,6 +170,8 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: "/m".into(),
+            container: None,
+            start_ms: None,
         };
         let xml = xml_of("child", &song_node(&mf, &Stars::default(), &HashMap::new()));
         let folder = folder_id("/m");
@@ -207,6 +209,8 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         };
         let xml = xml_of("song", &song_node(&mf, &Stars::default(), &HashMap::new()));
         assert!(xml.contains(r#"path="/m/x.mp3""#), "got: {xml}");
@@ -232,6 +236,8 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         };
         let xml = xml_of("song", &song_node(&mf, &Stars::default(), &HashMap::new()));
         assert!(!xml.contains("playCount"), "got: {xml}");
@@ -262,6 +268,8 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         };
         let mut plays = HashMap::new();
         plays.insert(

@@ -53,6 +53,8 @@ impl Server {
                 mtime: 1_700_000_000,
                 format: "mp3".into(),
                 root: root.clone(),
+                container: None,
+                start_ms: None,
             };
             db.upsert_media_file(&song).await.unwrap();
         }

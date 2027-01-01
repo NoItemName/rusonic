@@ -184,6 +184,8 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: root.into(),
+            container: None,
+            start_ms: None,
         }
     }
 

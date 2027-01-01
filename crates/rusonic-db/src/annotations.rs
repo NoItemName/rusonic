@@ -113,7 +113,8 @@ impl Db {
     ) -> Result<Vec<MediaFile>, CoreError> {
         let sql = format!(
             "SELECT path, title, artist, album, album_artist, track, disc, year,
-                    genre, duration_ms, size, mtime, format, root
+                    genre, duration_ms, size, mtime, format, root,
+                    container, start_ms
              FROM user_star JOIN media_file USING (path)
              WHERE username = ?1 AND {}
              ORDER BY starred_at DESC, path",

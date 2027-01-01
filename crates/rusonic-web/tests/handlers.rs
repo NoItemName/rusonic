@@ -72,6 +72,8 @@ async fn seeded() -> (WebState, String) {
             mtime: 1,
             format: "mp3".into(),
             root: "/m".into(),
+            container: None,
+            start_ms: None,
         },
         MediaFile {
             path: "/m/Queen/Jazz/02 u.mp3".into(),
@@ -88,6 +90,8 @@ async fn seeded() -> (WebState, String) {
             mtime: 1,
             format: "mp3".into(),
             root: "/m".into(),
+            container: None,
+            start_ms: None,
         },
     ];
     st.db.upsert_media_files(&files).await.unwrap();

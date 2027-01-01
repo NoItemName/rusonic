@@ -66,8 +66,9 @@ impl Db {
             sqlx::query(
                 "INSERT INTO media_file
                     (path, title, artist, album, album_artist, track, disc,
-                     year, genre, duration_ms, size, mtime, format, root)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     year, genre, duration_ms, size, mtime, format, root,
+                     container, start_ms)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(path) DO UPDATE SET
                     root = excluded.root,
                     title = excluded.title,
@@ -81,7 +82,9 @@ impl Db {
                     duration_ms = excluded.duration_ms,
                     size = excluded.size,
                     mtime = excluded.mtime,
-                    format = excluded.format",
+                    format = excluded.format,
+                    container = excluded.container,
+                    start_ms = excluded.start_ms",
             )
             .bind(&file.path)
             .bind(&file.title)
@@ -103,6 +106,8 @@ impl Db {
             .bind(file.mtime)
             .bind(&file.format)
             .bind(&file.root)
+            .bind(&file.container)
+            .bind(file.start_ms.map(i64::try_from).transpose().ok().flatten())
             .execute(&mut *tx)
             .await
             .map_err(|e| CoreError::Db(format!("upsert de {}: {e}", file.path)))?;
@@ -262,6 +267,8 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         }
     }
 

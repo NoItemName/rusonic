@@ -22,6 +22,10 @@ pub struct FoundFile {
 #[derive(Debug, Default)]
 pub struct Walk {
     pub files: Vec<FoundFile>,
+    /// Archivos `.cue` encontrados (case-insensitive); el scanner los
+    /// parsea para crear pistas virtuales. No son audio y no se indexan
+    /// como pista suelta.
+    pub cues: Vec<FoundFile>,
     /// Algo no se pudo leer (la raíz, una subcarpeta o un stat): que un
     /// archivo no esté en `files` no prueba que ya no exista.
     pub incomplete: bool,
@@ -42,12 +46,18 @@ pub fn walk_audio(root: &Path) -> Walk {
         });
     for entry in entries {
         let file = match entry {
-            Ok(entry) if is_audio(&entry) => found(&entry),
+            Ok(entry) if is_audio(&entry) || is_cue(&entry) => found(&entry),
             Ok(_) => continue,
             Err(e) => Err(e),
         };
         match file {
-            Ok(file) => walk.files.push(file),
+            Ok(file) => {
+                if is_cue_path(&file.path) {
+                    walk.cues.push(file);
+                } else {
+                    walk.files.push(file);
+                }
+            }
             Err(_) => walk.incomplete = true,
         }
     }
@@ -68,6 +78,21 @@ fn is_audio(entry: &DirEntry) -> bool {
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// ¿Es un archivo regular `.cue` (case-insensitive) con nombre UTF-8?
+/// La metadata del cue vive en `walk.cues`; el scanner la parsea aparte.
+fn is_cue(entry: &DirEntry) -> bool {
+    is_cue_path(entry.path()) && entry.file_type().is_file()
+}
+
+/// ¿La extensión del path es `cue` en cualquier capitalización?
+fn is_cue_path(path: &Path) -> bool {
+    path.to_str().is_some()
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("cue"))
 }
 
 fn found(entry: &DirEntry) -> Result<FoundFile, walkdir::Error> {
@@ -100,6 +125,41 @@ mod tests {
         std::fs::write(root.join("Artist/cover.jpg"), b"img").unwrap();
         std::fs::create_dir_all(root.join(".hidden")).unwrap();
         std::fs::write(root.join(".hidden/song.flac"), b"fake").unwrap();
+    }
+
+    #[test]
+    fn walk_collects_cues_separately() {
+        let dir = tempfile_dir("cues");
+        tree(&dir);
+        std::fs::write(dir.join("Artist/Album/album.cue"), b"FILE x.flac").unwrap();
+        std::fs::write(dir.join("Artist/Album/UPPER.CUE"), b"FILE y.flac").unwrap();
+        std::fs::write(dir.join("Artist/Album/cover.txt"), b"not a cue").unwrap();
+        let walk = walk_audio(&dir);
+        let mut cues: Vec<_> = walk.cues.iter().map(|f| f.path.clone()).collect();
+        cues.sort();
+        assert_eq!(
+            cues,
+            vec![
+                dir.join("Artist/Album/UPPER.CUE"),
+                dir.join("Artist/Album/album.cue"),
+            ]
+        );
+        // Los cues NO aparecen como audio.
+        assert_eq!(walk.files.len(), 1);
+        assert!(!walk.incomplete);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn walk_skips_cue_with_invalid_utf8_name() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile_dir("cues-bad");
+        let path = dir.join(std::ffi::OsStr::from_bytes(b"bad\xff.cue"));
+        std::fs::write(&path, b"x").unwrap();
+        let walk = walk_audio(&dir);
+        assert!(walk.cues.is_empty());
+        assert!(!walk.incomplete);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

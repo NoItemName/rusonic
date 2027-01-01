@@ -37,6 +37,8 @@ async fn state() -> SubsonicState {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         })
         .await
         .unwrap();

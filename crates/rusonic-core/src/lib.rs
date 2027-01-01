@@ -18,7 +18,7 @@ pub enum CoreError {
 ///
 /// Es la entrada que el scanner persiste vía la fachada `Db`; los campos
 /// `Option` reflejan tags ausentes (fallback: nombre del archivo / "desconocido").
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MediaFile {
     /// Ruta absoluta normalizada del archivo.
     pub path: String,
@@ -44,9 +44,20 @@ pub struct MediaFile {
     /// Carpeta de música (raíz) a la que pertenece, en ruta canónica. Vacía
     /// en filas anteriores a la migración 0007 hasta el próximo escaneo.
     pub root: String,
+    /// Path del archivo físico cuando la pista es VIRTUAL (pista de un cue
+    /// sheet, `path = "<físico>#<NN>"`). `None` en pistas normales.
+    pub container: Option<String>,
+    /// Offset del INDEX 01 dentro del `container` (ms). `None` si no aplica
+    /// (pistas normales).
+    pub start_ms: Option<u64>,
 }
 
 impl MediaFile {
+    /// ¿Es una pista virtual de un cue sheet (tiene `container`)?
+    pub fn is_virtual(&self) -> bool {
+        self.container.is_some()
+    }
+
     /// ¿Tiene un bitrate mayor que `kbps`? Se estima con el tamaño y la
     /// duración, con margen para tags y portada: 5% más 256 KiB. Sin duración
     /// no se puede saber y se asume que sí.
@@ -225,6 +236,7 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
+            ..Default::default()
         };
         let four_minutes = Some(240_000);
         assert!(!song(128, 300_000, four_minutes).exceeds_bitrate(128));
@@ -284,9 +296,17 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: "/music".into(),
+            container: Some("/music/A/album.flac".into()),
+            start_ms: Some(120_000),
         };
         assert_eq!(mf.path, "/music/A/album/01 t.mp3");
         assert_eq!(mf.year, Some(2024));
+        assert!(mf.is_virtual());
+        assert!(!MediaFile {
+            container: None,
+            ..mf.clone()
+        }
+        .is_virtual());
     }
 
     #[test]

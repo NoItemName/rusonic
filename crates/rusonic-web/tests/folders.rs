@@ -41,6 +41,8 @@ fn track(root: &str, artist: &str, album: &str, title: &str) -> MediaFile {
         mtime: 1,
         format: "mp3".into(),
         root: root.into(),
+        container: None,
+        start_ms: None,
     }
 }
 

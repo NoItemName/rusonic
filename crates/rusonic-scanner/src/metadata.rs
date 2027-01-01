@@ -49,6 +49,8 @@ pub fn read_media_file(path: &Path, size: u64, mtime: i64) -> Result<MediaFile, 
         format,
         // La raíz la fija el scanner (depende de la carpeta recorrida).
         root: String::new(),
+        container: None,
+        start_ms: None,
     };
 
     // `open` valida que lofty reconozca el formato por contenido.

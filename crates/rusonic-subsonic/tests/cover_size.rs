@@ -60,6 +60,8 @@ async fn size_returns_a_smaller_copy() {
         mtime: 1,
         format: "mp3".into(),
         root: root.clone(),
+        container: None,
+        start_ms: None,
     };
     std::fs::write(&song.path, b"x").unwrap();
     db.upsert_media_file(&song).await.unwrap();

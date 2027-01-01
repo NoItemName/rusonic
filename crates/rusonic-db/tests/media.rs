@@ -22,6 +22,8 @@ fn sample(path: &str) -> MediaFile {
         mtime: 1_700_000_000,
         format: "mp3".into(),
         root: String::new(),
+        container: None,
+        start_ms: None,
     }
 }
 
@@ -45,6 +47,8 @@ fn track(path: &str, title: &str, artist: Option<&str>, album: Option<&str>) -> 
         mtime: 1_700_000_000,
         format: "mp3".into(),
         root: String::new(),
+        container: None,
+        start_ms: None,
     }
 }
 

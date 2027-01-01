@@ -197,6 +197,8 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         };
         let row = TrackRow::from_media(&file, true, 4);
         assert_eq!(row.artist, "Desconocido");
@@ -224,6 +226,8 @@ mod tests {
             mtime: 0,
             format: "flac".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         };
         let row = TrackRow::from_media(&file, false, 0);
         assert_eq!(row.track, "-");
@@ -294,6 +298,8 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         };
         let html = crate::pages::TrackRowFragment {
             track: TrackRow::from_media(&file, true, 3),

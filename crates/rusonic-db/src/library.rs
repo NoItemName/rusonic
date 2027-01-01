@@ -70,7 +70,8 @@ impl Db {
     pub async fn songs_under(&self, root: &str, prefix: &str) -> Result<Vec<MediaFile>, CoreError> {
         let rows = sqlx::query(&format!(
             "SELECT path, title, artist, album, album_artist, track, disc, year,
-                    genre, duration_ms, size, mtime, format, root
+                    genre, duration_ms, size, mtime, format, root,
+                    container, start_ms
              FROM media_file
              WHERE {UNDER_PREFIX}
              ORDER BY path"
@@ -93,7 +94,8 @@ impl Db {
     ) -> Result<Vec<MediaFile>, CoreError> {
         let sql = format!(
             "SELECT path, title, artist, album, album_artist, track, disc, year,
-                    genre, duration_ms, size, mtime, format, root
+                    genre, duration_ms, size, mtime, format, root,
+                    container, start_ms
              FROM media_file
              WHERE {} AND (?2 IS NULL OR genre = ?2)
              ORDER BY RANDOM()
@@ -114,7 +116,8 @@ impl Db {
     pub async fn song_by_path(&self, path: &str) -> Result<Option<MediaFile>, CoreError> {
         let row = sqlx::query(
             "SELECT path, title, artist, album, album_artist, track, disc, year,
-                    genre, duration_ms, size, mtime, format, root
+                    genre, duration_ms, size, mtime, format, root,
+                    container, start_ms
              FROM media_file
              WHERE path = ?1",
         )
@@ -206,7 +209,8 @@ impl Db {
         );
         let sql = format!(
             "SELECT path, title, artist, album, album_artist, track, disc, year,
-                    genre, duration_ms, size, mtime, format, root
+                    genre, duration_ms, size, mtime, format, root,
+                    container, start_ms
              FROM media_file
              WHERE (title LIKE ?1 ESCAPE '\\'
                 OR artist LIKE ?1 ESCAPE '\\'
@@ -255,6 +259,8 @@ mod tests {
             mtime: 1_700_000_000,
             format: "mp3".into(),
             root: String::new(),
+            container: None,
+            start_ms: None,
         }
     }
 

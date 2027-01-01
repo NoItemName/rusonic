@@ -60,6 +60,8 @@ impl Ui {
             mtime: 1,
             format: "flac".into(),
             root: "/m".into(),
+            container: None,
+            start_ms: None,
         })
         .await
         .unwrap();

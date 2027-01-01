@@ -10,6 +10,7 @@
 
 mod cache;
 mod cover;
+mod cue;
 mod metadata;
 mod thumbnail;
 mod walk;
@@ -135,12 +136,40 @@ impl Scanner {
                 });
             }
 
-            for chunk in walk.files.chunks(BATCH_SIZE) {
+            // Cues primero: un archivo físico reclamado por un cue NO se
+            // indexa como pista normal (el cue crea pistas virtuales). El
+            // físico reclamado tampoco entra en `seen`: la fila física vieja
+            // de la librería se limpia (lo deseado).
+            let (claims, files) = spawn_blocking(move || {
+                let claims = cue::resolve_cues(&walk.cues, &walk.files);
+                let files: Vec<walk::FoundFile> = walk
+                    .files
+                    .into_iter()
+                    .filter(|f| !claims.contains_key(&f.path))
+                    .collect();
+                (claims, files)
+            })
+            .await?;
+
+            for chunk in files.chunks(BATCH_SIZE) {
                 // Visto = está en disco, aunque después falle la lectura.
                 seen.extend(chunk.iter().map(|f| f.path.to_string_lossy().into_owned()));
                 let (files, root_name) = (chunk.to_vec(), root_name.clone());
                 let (batch, failed) =
                     spawn_blocking(move || read_batch(&files, &root_name)).await?;
+                self.db.upsert_media_files(&batch).await?;
+                self.db.scan_progress(batch.len() as u64, failed).await?;
+                errors += failed;
+            }
+
+            // Pistas virtuales de los cues (bloqueante: lofty + ffprobe del
+            // físico, como cualquier otro archivo).
+            let claims: Vec<cue::CueClaim> = claims.into_values().collect();
+            for chunk in claims.chunks(BATCH_SIZE) {
+                let (claims, root_name) = (chunk.to_vec(), root_name.clone());
+                let (batch, failed) =
+                    spawn_blocking(move || virtual_batch(&claims, &root_name)).await?;
+                seen.extend(batch.iter().map(|m| m.path.clone()));
                 self.db.upsert_media_files(&batch).await?;
                 self.db.scan_progress(batch.len() as u64, failed).await?;
                 errors += failed;
@@ -228,6 +257,26 @@ fn read_batch(files: &[walk::FoundFile], root: &str) -> (Vec<MediaFile>, u64) {
             }
             Err(_) => failed += 1,
         }
+    }
+    (batch, failed)
+}
+
+/// Lee el físico de cada claim de cue y deriva sus pistas virtuales
+/// (bloqueante). Los cues sin audio ya fueron descartados por
+/// [`cue::resolve_cues`].
+fn virtual_batch(claims: &[cue::CueClaim], root: &str) -> (Vec<MediaFile>, u64) {
+    let mut batch = Vec::new();
+    let mut failed = 0;
+    for claim in claims {
+        match metadata::read_media_file(&claim.file.path, claim.file.size, claim.file.mtime) {
+            Ok(physical) => {
+                batch.extend(cue::virtual_tracks(&physical, &claim.sheet, &claim.tracks));
+            }
+            Err(_) => failed += 1,
+        }
+    }
+    for media in &mut batch {
+        media.root = root.to_owned();
     }
     (batch, failed)
 }
