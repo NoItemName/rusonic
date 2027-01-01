@@ -53,7 +53,7 @@ impl rusonic_web::Library for ServerLibrary {
                     max_bitrate: Some(LIGHT_KBPS),
                     offset_seconds: Some(track.start_ms.unwrap_or(0) as f64 / 1000.0),
                     duration_ms: track.duration_ms,
-                    copy: false,
+                    remux: false,
                 }
             } else {
                 rusonic_transcode::TranscodeRequest {
@@ -62,7 +62,7 @@ impl rusonic_web::Library for ServerLibrary {
                     max_bitrate: Some(LIGHT_KBPS),
                     offset_seconds: None,
                     duration_ms: None,
-                    copy: false,
+                    remux: false,
                 }
             };
             let converted = self.transcoder.convert_req(&req).await;

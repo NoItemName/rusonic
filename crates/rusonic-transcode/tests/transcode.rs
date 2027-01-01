@@ -11,7 +11,7 @@ fn req(format: &str) -> TranscodeRequest {
         max_bitrate: None,
         offset_seconds: None,
         duration_ms: None,
-        copy: false,
+        remux: false,
     }
 }
 

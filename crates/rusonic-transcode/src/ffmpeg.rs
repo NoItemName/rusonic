@@ -63,10 +63,10 @@ pub(crate) fn args(req: &TranscodeRequest, output: &str) -> Result<Vec<String>, 
         args.push("-t".into());
         args.push(format!("{:.3}", ms as f64 / 1000.0));
     }
-    // `copy` remuxa sin recodificar: solo con seek, sin bitrate nuevo
+    // `remux` evita recodificar: solo con seek, sin bitrate nuevo
     // (quien lo pone garantiza que el formato destino es el del container).
     let recode = req.max_bitrate.filter(|kbps| *kbps > 0).is_some();
-    if req.copy && req.offset_seconds.is_some() && !recode {
+    if req.remux && req.offset_seconds.is_some() && !recode {
         args.push("-c".into());
         args.push("copy".into());
     }
@@ -172,7 +172,7 @@ pub(crate) async fn convert(
             max_bitrate: Some(kbps),
             offset_seconds: None,
             duration_ms: None,
-            copy: false,
+            remux: false,
         },
     )
     .await
@@ -199,7 +199,7 @@ pub(crate) async fn convert_req(
         req.max_bitrate,
         req.offset_seconds.map(f64::to_bits),
         req.duration_ms,
-        req.copy,
+        req.remux,
     )
         .hash(&mut version);
     let kbps = req.max_bitrate.unwrap_or(0);
@@ -235,7 +235,7 @@ mod tests {
             max_bitrate: None,
             offset_seconds: None,
             duration_ms: None,
-            copy: false,
+            remux: false,
         }
     }
 
@@ -245,9 +245,9 @@ mod tests {
     }
 
     #[test]
-    fn args_offset_duration_and_copy() {
+    fn args_offset_duration_and_remux() {
         let mut r = req("mp3");
-        r.copy = true;
+        r.remux = true;
         r.offset_seconds = Some(1.5);
         r.duration_ms = Some(42_500);
         let a = args(&r, "pipe:1").unwrap();
@@ -284,10 +284,10 @@ mod tests {
     }
 
     #[test]
-    fn args_copy_needs_seek_and_no_bitrate() {
-        // `copy` sin offset no recorta desde el seek: se ignora el remux.
+    fn args_remux_needs_seek_and_no_bitrate() {
+        // `remux` sin offset no recorta desde el seek: se ignora el remux.
         let mut r = req("mp3");
-        r.copy = true;
+        r.remux = true;
         let a = args(&r, "pipe:1").unwrap();
         assert!(!a.contains(&"copy".to_string()));
         // Con offset pero con bitrate pedido se recodifica (no remux).

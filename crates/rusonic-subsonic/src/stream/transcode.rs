@@ -127,7 +127,7 @@ pub(super) async fn serve_transcoded(
 /// Seek = inicio de la pista (INDEX 01 del cue, 0 si no hay) + rango +
 /// `offsetSeconds`. `duration_ms` corta la pista menos lo que el cliente ya
 /// saltó (solo virtuales: en un físico el seek ya acota el archivo). El
-/// remux (`copy`) solo si el destino es el formato del container y no hay
+/// remux solo si el destino es el formato del container y no hay
 /// bitrate nuevo.
 fn transcode_request(
     file: &rusonic_core::MediaFile,
@@ -156,7 +156,7 @@ fn transcode_request(
             .unwrap_or_default()
             .to_ascii_lowercase()
     });
-    let copy = physical_ext.as_deref() == Some(format) && max_bitrate.is_none();
+    let remux = physical_ext.as_deref() == Some(format) && max_bitrate.is_none();
 
     rusonic_transcode::TranscodeRequest {
         // El path físico es el del archivo de origen cuando la pista es
@@ -169,7 +169,7 @@ fn transcode_request(
         max_bitrate,
         offset_seconds,
         duration_ms,
-        copy,
+        remux,
     }
 }
 
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(req.path, "/m/A/album.flac");
         assert_eq!(req.offset_seconds, Some(180.0));
         assert_eq!(req.duration_ms, Some(120_000));
-        assert!(req.copy);
+        assert!(req.remux);
 
         // offsetSeconds del cliente: el seek se suma y la duración resta.
         let req = transcode_request(&file, "flac", None, Some(30.0), None);
@@ -261,10 +261,10 @@ mod tests {
 
         // Formato distinto del físico: transcodifica (sin remux).
         let req = transcode_request(&file, "mp3", None, None, None);
-        assert!(!req.copy);
+        assert!(!req.remux);
         // Bitrate pedido: tampoco remux.
         let req = transcode_request(&file, "flac", Some(128), None, None);
-        assert!(!req.copy);
+        assert!(!req.remux);
 
         // Sin start_ms (pista virtual degenerada): el seek arranca en 0.
         let mut no_start = file.clone();
@@ -284,7 +284,7 @@ mod tests {
         let req = transcode_request(&file, "opus", None, None, None);
         assert_eq!(req.offset_seconds, None);
         assert_eq!(req.duration_ms, None);
-        assert!(!req.copy);
+        assert!(!req.remux);
         // Con offset de cliente: solo el seek; sin `-t` (el físico completo).
         let req = transcode_request(&file, "opus", None, Some(10.0), None);
         assert_eq!(req.offset_seconds, Some(10.0));

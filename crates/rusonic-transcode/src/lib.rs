@@ -33,7 +33,7 @@ const MP3_KBPS: [u32; 14] = [
 /// `max_bitrate` en kbps (None o 0 = sin límite); `offset_seconds` para
 /// saltar el inicio del archivo antes de transcodear; `duration_ms` corta
 /// el resultado en ese largo desde el offset (para pistas virtuales de un
-/// cue); `copy` remuxa sin recodificar (solo con offset, sin bitrate nuevo).
+/// cue); `remux` remuxa sin recodificar (solo con offset, sin bitrate nuevo).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TranscodeRequest {
     pub path: String,
@@ -41,7 +41,7 @@ pub struct TranscodeRequest {
     pub max_bitrate: Option<u32>,
     pub offset_seconds: Option<f64>,
     pub duration_ms: Option<u64>,
-    pub copy: bool,
+    pub remux: bool,
 }
 
 /// Fachada del transcoding vía ffmpeg.

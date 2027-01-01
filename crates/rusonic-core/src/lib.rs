@@ -18,7 +18,7 @@ pub enum CoreError {
 ///
 /// Es la entrada que el scanner persiste vía la fachada `Db`; los campos
 /// `Option` reflejan tags ausentes (fallback: nombre del archivo / "desconocido").
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaFile {
     /// Ruta absoluta normalizada del archivo.
     pub path: String,
@@ -257,7 +257,8 @@ mod tests {
             mtime: 0,
             format: "mp3".into(),
             root: String::new(),
-            ..Default::default()
+            physical_path: None,
+            start_ms: None,
         };
         let four_minutes = Some(240_000);
         assert!(!song(128, 300_000, four_minutes).exceeds_bitrate(128));
