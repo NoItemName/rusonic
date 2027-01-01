@@ -35,6 +35,7 @@ pub async fn state_with_dir(dir: std::path::PathBuf) -> SubsonicState {
         db: db.clone(),
         transcoder: Transcoder::new(),
         scanner: Scanner::new(&db, &[dir]).unwrap(),
+        lrclib: std::sync::Arc::new(rusonic_subsonic::LrclibClient::disabled()),
     }
 }
 

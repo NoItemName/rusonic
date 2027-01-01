@@ -141,6 +141,7 @@ impl Client {
             db,
             transcoder: Transcoder::new(),
             scanner,
+            lrclib: std::sync::Arc::new(rusonic_subsonic::LrclibClient::disabled()),
         };
         Client { st, base, tracks }
     }

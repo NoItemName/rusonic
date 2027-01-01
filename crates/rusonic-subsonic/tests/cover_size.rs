@@ -69,6 +69,7 @@ async fn size_returns_a_smaller_copy() {
         scanner: Scanner::new(&db, std::slice::from_ref(&dir)).unwrap(),
         transcoder: Transcoder::new(),
         db,
+        lrclib: std::sync::Arc::new(rusonic_subsonic::LrclibClient::disabled()),
     });
 
     // Los inválidos son como si no vinieran.

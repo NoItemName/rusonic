@@ -30,6 +30,7 @@ impl Api {
             db: db.clone(),
             transcoder: Transcoder::new(),
             scanner: Scanner::new(&db, &[music]).unwrap(),
+            lrclib: std::sync::Arc::new(rusonic_subsonic::LrclibClient::disabled()),
         });
         Api { app, db }
     }

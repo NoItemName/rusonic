@@ -17,6 +17,7 @@ fn test_config(name: &str) -> Config {
         db_path: dir.join("rusonic.db"),
         music_dirs: vec![dir.join("music")],
         admin_password: "admin".into(),
+        lrclib_enabled: false,
     }
 }
 

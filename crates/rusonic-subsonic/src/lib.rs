@@ -9,6 +9,7 @@ mod browse;
 mod cover;
 mod document;
 mod gateway;
+mod lrclib;
 mod lyrics;
 mod password;
 mod playlists;
@@ -25,12 +26,17 @@ use rusonic_db::Db;
 use rusonic_scanner::Scanner;
 use rusonic_transcode::Transcoder;
 
+pub use lrclib::{LrcTransport, LrclibClient, LrclibError, TransportFuture, TransportReply};
+
 /// Estado compartido de la API Subsonic.
 #[derive(Clone)]
 pub struct SubsonicState {
     pub db: Db,
     pub transcoder: Transcoder,
     pub scanner: Scanner,
+    /// Cliente LRCLIB para las letras que no están en disco ni en la
+    /// caché; serializa y espacia sus pedidos (ver `lrclib`).
+    pub lrclib: std::sync::Arc<LrclibClient>,
 }
 
 /// Router de la API Subsonic: todo lo que hay bajo `/rest`, exista o no.
@@ -59,6 +65,10 @@ fn endpoints(state: SubsonicState) -> Router {
         .route("/rest/getAlbum", get(browse::get_album))
         .route("/rest/getSong", get(browse::get_song))
         .route("/rest/getLyrics", get(lyrics::get_lyrics))
+        .route(
+            "/rest/getLyricsBySongId",
+            get(lyrics::get_lyrics_by_song_id),
+        )
         .route("/rest/search", get(browse::search))
         .route("/rest/search3", get(browse::search3))
         .route("/rest/getRandomSongs", get(browse::get_random_songs))

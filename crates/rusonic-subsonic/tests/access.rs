@@ -92,6 +92,7 @@ async fn fixture(name: &str) -> Fixture {
             db,
             scanner,
             transcoder: Transcoder::new(),
+            lrclib: std::sync::Arc::new(rusonic_subsonic::LrclibClient::disabled()),
         },
         base,
         path_a,

@@ -75,10 +75,16 @@ pub(crate) async fn build_router(config: &Config) -> Result<Router, ServerError>
     let transcoder = rusonic_transcode::Transcoder::new()
         .with_cache(config.db_path.with_file_name("transcodes"));
 
+    let lrclib = if config.lrclib_enabled {
+        rusonic_subsonic::LrclibClient::new()
+    } else {
+        rusonic_subsonic::LrclibClient::disabled()
+    };
     let subsonic = rusonic_subsonic::router(rusonic_subsonic::SubsonicState {
         db: db.clone(),
         transcoder: transcoder.clone(),
         scanner: scanner.clone(),
+        lrclib: Arc::new(lrclib),
     });
     let library = ServerLibrary {
         scanner,
@@ -342,6 +348,7 @@ mod tests {
             db_path: dir.join("rusonic.db"),
             music_dirs: vec![dir.join("no-existe")],
             admin_password: "admin".into(),
+            lrclib_enabled: false,
         };
         let err = build_router(&config).await.unwrap_err();
         assert!(matches!(err, crate::ServerError::Init(_)), "got: {err}");
@@ -361,6 +368,7 @@ mod tests {
             db_path: blocker.join("sub").join("rusonic.db"),
             music_dirs: vec![dir.join("music")],
             admin_password: "admin".into(),
+            lrclib_enabled: false,
         };
         let err = build_router(&config).await.unwrap_err();
         assert!(matches!(err, crate::ServerError::Init(_)), "got: {err}");
@@ -381,6 +389,7 @@ mod tests {
             db_path: dir.join("rusonic.db"),
             music_dirs: vec![dir.join("music")],
             admin_password: "admin".into(),
+            lrclib_enabled: false,
         };
         let err = build_router(&config).await.unwrap_err();
         assert!(matches!(err, crate::ServerError::Init(_)), "got: {err}");

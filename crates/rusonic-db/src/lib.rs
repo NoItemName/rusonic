@@ -10,6 +10,7 @@ mod albums;
 mod annotations;
 mod folders;
 mod library;
+mod lyrics;
 mod media;
 mod playlists;
 mod rows;
@@ -19,6 +20,7 @@ mod stars;
 mod users;
 
 pub use folders::{folder_id, Folder};
+pub use lyrics::{CachedLyrics, LyricsStatus};
 pub use media::PlayInfo;
 
 use std::path::Path;
@@ -196,6 +198,10 @@ mod tests {
             .execute(&database.pool)
             .await
             .unwrap();
+        sqlx::query("DROP TABLE lyrics_cache")
+            .execute(&database.pool)
+            .await
+            .unwrap();
         assert!(database.all_media_paths().await.is_err());
         assert!(database.media_file_count().await.is_err());
         assert!(database.delete_media_file("/x").await.is_err());
@@ -217,5 +223,14 @@ mod tests {
         assert!(database.play_count("/x").await.is_err());
         assert!(database.play_date_ms("/x").await.is_err());
         assert!(database.increment_play_count("/x", None).await.is_err());
+        let row = crate::lyrics::CachedLyrics {
+            lrclib_id: None,
+            status: crate::lyrics::LyricsStatus::NotFound,
+            plain_lyrics: None,
+            synced_lyrics: None,
+            fetched_at: 0,
+        };
+        assert!(database.lyrics_by_path("/x").await.is_err());
+        assert!(database.put_lyrics("/x", &row).await.is_err());
     }
 }

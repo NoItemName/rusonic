@@ -47,6 +47,7 @@ async fn state() -> SubsonicState {
         scanner: Scanner::new(&db, &[std::env::temp_dir()]).unwrap(),
         transcoder: Transcoder::new(),
         db,
+        lrclib: std::sync::Arc::new(rusonic_subsonic::LrclibClient::disabled()),
     }
 }
 

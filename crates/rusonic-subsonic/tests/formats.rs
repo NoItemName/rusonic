@@ -64,6 +64,7 @@ impl Server {
             db,
             transcoder: Transcoder::new(),
             scanner,
+            lrclib: std::sync::Arc::new(rusonic_subsonic::LrclibClient::disabled()),
         };
         Server { st, dir }
     }
@@ -234,6 +235,8 @@ async fn every_endpoint_says_the_same_in_xml_and_json() {
         format!("getSong?id={two}"),
         format!("getLyrics?id={one}"),
         format!("getLyrics?id={two}"),
+        format!("getLyricsBySongId?id={one}"),
+        format!("getLyricsBySongId?id={two}"),
         "search?query=Queen".into(),
         "search3?query=Queen".into(),
         "search3?query=nada".into(),

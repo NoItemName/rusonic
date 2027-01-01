@@ -95,6 +95,7 @@ async fn two_roots(name: &str) -> (SubsonicState, String, String) {
         db,
         transcoder: Transcoder::new(),
         scanner,
+        lrclib: std::sync::Arc::new(rusonic_subsonic::LrclibClient::disabled()),
     };
     (st, ra, rb)
 }
